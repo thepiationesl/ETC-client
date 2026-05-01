@@ -6,22 +6,26 @@
   <meta charset="utf-8">
   <title>十字街聊天室</title>
 
-  <link rel="icon" href="./favicon.ico" type="image/x-icon"/>
+  <link rel="icon" href="favicon.ico" type="image/x-icon"/>
+  <script src="icon.js"></script>
 
-  <link rel="stylesheet" href="./css/style.css">
-  <link id="scheme-link" rel="stylesheet" href="./css/schemes/%E9%BB%91%E8%89%B2%E7%B3%BB%20-%20%E5%AF%92%E5%A4%9C.css">
+  <link rel="stylesheet" href="style.css">
+  <link id="scheme-link" rel="stylesheet" href="schemes/黑色系&#32;-&#32;寒夜.css">
 
-  <script src="./vendor/hljs/highlight.min.js"></script>
-  <link id="highlight-link" rel="stylesheet" href="./vendor/hljs/styles/rainbow.min.css">
-  <script src="./vendor/remarkable.min.js"></script>
-  <script src="./js/utility.js"></script>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/remarkable-katex/remarkableKatex.min.js"></script>
 
-  <meta name="keywords" content="聊天室, 聊天, 匿名聊天, 纯文字聊天室, WebSocket, 即时聊天, 十字街, Henrize">
+  <script src="vendor/hljs/highlight.min.js"></script>
+  <link id="highlight-link" rel="stylesheet" href="vendor/hljs/styles/rainbow.min.css">
+  <script src="vendor/remarkable/remarkable.min.js"></script>
+
+  <meta name="keywords" content="聊天室, 聊天, 匿名聊天, 纯文字聊天室, WebSocket, 即时聊天, 十字街">
   <meta name="description" content="十字街是一个简洁轻小的匿名聊天网站，可以方便地加入和创建聊天室，仅需一个昵称即可开始畅聊。聊天室内支持Markdown和LaTeX格式化，并拥有便于开发的API。">
 </head>
 
 <body>
-  <audio style="display: none" id="notify-sound" preload="auto" src="./audio/notify.mp3">
+  <audio style="display: none" id="notify-sound" preload="auto" src="audio/notify.mp3">
     <source src="audio/notify.mp3" type="audio/ogg">
   </audio>
   <article class="container">
@@ -36,10 +40,10 @@
   </footer>
   <nav id="sidebar">
     <div id="sidebar-content" class="hidden">
-      <h2><a href="/" target="_blank" rel="noopener noreferrer">十字街</a></h2>
+      <h2><a href="index.html" target="_blank" rel="noopener noreferrer">十字街</a></h2>
       <h5 id="version-text"></h5>
       <p>一个简洁轻小的聊天网站</p>
-      <p>邮箱：<a href="mailto:greeneason7@gmail.com">greeneason7@gmail.com</a></p>
+      <p>邮箱：<a href="mailto://staff@crosst.chat/">staff@crosst.chat</a></p>
       <hr>
       <h3>账号管理</h3>
       <p>已登录的账号：</p>
@@ -70,6 +74,10 @@
         <label for="joined-left">用户加入和退出提醒</label>
       </p>
       <p>
+        <input id="parse-latex" type="checkbox" checked>
+        <label for="parse-latex">启用 LaTeX</label>
+      </p>
+      <p>
         <input id="syntax-highlight" type="checkbox" checked>
         <label for="syntax-highlight">启用代码高光</label>
       </p>
@@ -94,14 +102,7 @@
       </p>
     </div>
   </nav>
-  <script src="./js/sidebar.js"></script>
-  <script src="./js/chatarea.js"></script>
-  <script src="./js/client.js"></script>
-  <script>
-    if ( typeof clientName != 'string') {
-      location.href = './error-page';
-    }
-  </script>
+  <script src="client.js"></script>
 </body>
 
 </html> 
