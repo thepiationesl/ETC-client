@@ -1,3 +1,6 @@
+// Updated to 2026 style
+'use strict';
+
 function removeStoredInfo() {
   localStorage.setItem('saved-stats', 'no-saved');
   localStorage.removeItem('saved-nick');
@@ -44,7 +47,7 @@ function getHomepage() {
     pushMessage({ text: "# dx_xb\n连接聊天室服务器失败，请稍候重试。\n**如果这个问题持续出现，请立刻联系 greeneason7@gmail.com 感谢您的理解和支持**", nick: '!'});
   }
 
-  var reqSent = false;
+  let reqSent = false;
 
   ws.onopen = function () {
     if (!reqSent) {
@@ -72,7 +75,7 @@ function join(channel) {
     pushMessage({ text: "# dx_xb\n连接聊天室服务器失败，请稍候重试。\n**如果这个问题持续出现，请立刻联系 greeneason7@gmail.com 感谢您的理解和支持**", nick: '!'});
   }
 
-  var wasConnected = false;
+  let wasConnected = false;
 
   ws.onopen = function () {
     // 已保存用户信息，并且存在 trip
@@ -240,7 +243,7 @@ var COMMANDS = {
     args.nick = '!';
     args.text = '账号信息验证失败，请重新填写昵称。';
     pushMessage(args);
-    localStorageSet('auto-login', 'false');
+    localStorage.setItem('auto-login', 'false');
   },
 
   html: function (args) {
