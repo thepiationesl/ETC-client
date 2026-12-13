@@ -85,8 +85,10 @@ function deriveRole(args) {
   var level = typeof args.level === 'number' ? args.level : NaN;
   var utype = typeof args.utype === 'string' ? args.utype.toLowerCase() : '';
   var admin = args.admin === true || level >= 4 ||
-    utype === 'admin' || utype === 'mod' || utype === 'moderator';
-  var member = args.member === true || level >= 2 || utype === 'member';
+    utype === 'admin' || utype === 'root' ||
+    utype === 'mod' || utype === 'moderator';
+  var member = args.member === true || level >= 2 ||
+    utype === 'member' || utype === 'bot';
   return { admin: admin, member: !admin && member };
 }
 
@@ -139,6 +141,27 @@ function isValidWsAddress(address) {
   } catch (e) {
     return false;
   }
+}
+
+/* 频道名合法性与后端 verifyChannel 一致（汉字/字母/数字/_/-，<=20）。 */
+function isValidChannelName(channel) {
+  return typeof channel === 'string' &&
+    /^[A-Za-z0-9\u4e00-\u9fa5_-]{1,20}$/.test(channel);
+}
+
+/*
+ * 站内频道链接。当前后端来自 URL ?ws= 时必须把 ws 参数带过去，
+ * 否则邀请链接/首页链接在新标签页会连到同源或本地默认后端；
+ * stored/同源/本地默认在同源新页面可自行推导，无需携带。
+ * 频道名整体 encodeURIComponent，用户在聊天里打的 ?频道&ws=... 不会被
+ * 当成后端参数（防把点击者带去第三方后端）。
+ */
+function channelHref(channel) {
+  var href = '?' + encodeURIComponent(channel);
+  if (wsSource === 'url') {
+    href += '&ws=' + encodeURIComponent(wsAddress);
+  }
+  return href;
 }
 
 /* ---------- Markdown ---------- */
@@ -268,10 +291,11 @@ if (md) {
     if (content.indexOf('?') !== -1) {
       content = content.replace(/(^|\s)(\?)\S+?(?=[,.!?:)\u3002\uff0c\uff01\uff1f\uff1b\uff1a\uff09\u3011\u300d]?\s|$)/gm,
         function (match) {
-          var channelLink = escapeHtmlText(
-            Remarkable.utils.replaceEntities(match.trim()));
+          var rawChannel = Remarkable.utils.replaceEntities(match.trim());
+          var channelLink = escapeHtmlText(rawChannel);
           var whiteSpace = match[0] !== '?' ? match[0] : '';
-          return whiteSpace + '<a href="' + channelLink +
+          return whiteSpace + '<a href="' +
+            escapeHtmlText(channelHref(rawChannel.slice(1))) +
             '" target="_blank" rel="noopener noreferrer">' + channelLink + '</a>';
         });
     }
@@ -316,6 +340,9 @@ var heartbeatTimer = null;
 var lastSeen = 0;
 var lastPingSent = 0;
 var homepageMode = false;
+var hasJoinedOnce = false;
+var myLevel = null;
+var myUtype = '';
 var homeBannerShown = false;
 var failureNoticeAt = 0;
 var sendFailureNoticeAt = 0;
@@ -389,8 +416,37 @@ function updateTitle() {
 
 /* ---------- 消息渲染 ---------- */
 
+/* 发送者：顶层 from 优先，兼容 invite 的 extraData.from。 */
+function messageSender(args) {
+  var extra = (args && args.extraData && typeof args.extraData === 'object')
+    ? args.extraData : {};
+  return asString(args && args.from) || asString(extra.from);
+}
+
+/* 后端 time 为毫秒时间戳；秒级/ISO 字符串也容错，避免显示 1970 年。 */
+function normalizeMessageTime(value) {
+  var time = NaN;
+  if (typeof value === 'number' && isFinite(value) && value > 0) {
+    time = value < 1e12 ? value * 1000 : value;
+  } else if (typeof value === 'string' && value.trim() !== '') {
+    var numeric = Number(value);
+    time = (isFinite(numeric) && numeric > 0)
+      ? (numeric < 1e12 ? numeric * 1000 : numeric)
+      : Date.parse(value);
+  }
+  var date = new Date(isFinite(time) ? time : Date.now());
+  return isNaN(date.getTime()) ? new Date() : date;
+}
+
+/* 旧后端私聊发送回显无 from、昵称为「【发送私聊】 对方」，不是收到的私聊。 */
+function isOwnWhisperEcho(args) {
+  return args.type === 'whisper' && !messageSender(args) &&
+    asString(args.nick).indexOf('【发送私聊】') === 0;
+}
+
 function isMentioned(args) {
-  if (!myNick || args.nick === myNick || args.from === myNick) {
+  if (!myNick || args.nick === myNick || messageSender(args) === myNick ||
+      isOwnWhisperEcho(args)) {
     return false;
   }
   if (args.code === 'INVITE' || args.type === 'whisper' || args.type === 'invite') {
@@ -407,7 +463,8 @@ function isMentioned(args) {
 }
 
 function countsAsUnread(args) {
-  if (args.nick === myNick || args.from === myNick) {
+  if (args.nick === myNick || messageSender(args) === myNick ||
+      isOwnWhisperEcho(args)) {
     return false;
   }
   if (normalizeTrip(args.trip) === '/Time/') {
@@ -432,6 +489,14 @@ function pushMessage(args) {
 
   var messageEl = document.createElement('div');
   messageEl.classList.add('message');
+  var messageDate = normalizeMessageTime(args.time);
+  messageEl.dataset.time = String(messageDate.getTime());
+  if (nick) { messageEl.dataset.nick = nick; }
+  if (from || messageSender(args)) {
+    messageEl.dataset.from = from || messageSender(args);
+  }
+  if (isNonEmptyString(args.type)) { messageEl.dataset.type = args.type; }
+  if (isNonEmptyString(args.code)) { messageEl.dataset.code = args.code; }
 
   var role = deriveRole(args);
   if (myNick && nick === myNick) {
@@ -526,11 +591,7 @@ function pushMessage(args) {
       return false;
     };
 
-    var date = new Date(args.time || Date.now());
-    if (isNaN(date.getTime())) {
-      date = new Date();
-    }
-    nickLinkEl.title = date.toLocaleString();
+    nickLinkEl.title = messageDate.toLocaleString();
     nickSpanEl.appendChild(nickLinkEl);
   }
 
@@ -565,7 +626,9 @@ function removeRejoinButton() {
 
 /* 可点击的“重新加入”按钮（同时只保留一个）。 */
 function showRejoinButton() {
-  removeRejoinButton();
+  if (document.querySelector('.rejoin-action')) {
+    return; // 已有按钮时不重复刷「尚未加入」消息
+  }
   var messageEl = pushMessage({
     nick: '!',
     text: '尚未加入聊天室。点击下方按钮重新填写昵称加入。'
@@ -629,21 +692,53 @@ function insertAtCursor(text) {
 var onlineUsers = [];
 var ignoredUsers = [];
 
-function userAdd(nick) {
-  if (!isNonEmptyString(nick) || onlineUsers.indexOf(nick) !== -1) {
-    return; // 去重
+function userAdd(nick, meta) {
+  if (!isNonEmptyString(nick)) {
+    return;
   }
   var usersEl = $('#users');
+  var role = deriveRole(meta && typeof meta === 'object' ? meta : {});
+  var titleParts = [nick === myNick
+    ? '这是你自己'
+    : '点击邀请 ' + nick + ' 到一个随机生成的聊天室'];
+  if (meta && isNonEmptyString(meta.utype)) {
+    titleParts.push('身份：' + meta.utype);
+  }
+  if (meta && typeof meta.level === 'number') {
+    titleParts.push('level：' + meta.level);
+  }
+  if (meta && normalizeTrip(meta.trip)) {
+    titleParts.push('trip：' + normalizeTrip(meta.trip));
+  }
+
+  if (onlineUsers.indexOf(nick) !== -1) {
+    // 已在列表：只刷新身份信息（onlineAdd/onlineSet 重复到达时），不重复加行。
+    if (usersEl) {
+      Array.prototype.slice.call(usersEl.children).forEach(function (child) {
+        if (child.dataset && child.dataset.nick === nick) {
+          child.classList.toggle('admin', role.admin);
+          child.classList.toggle('member', role.member);
+          child.title = titleParts.join('；');
+        }
+      });
+    }
+    return;
+  }
   onlineUsers.push(nick);
   if (!usersEl) {
     return;
   }
   var user = document.createElement('a');
-  user.textContent = nick;
+  user.textContent = nick; // textContent 必须恰为昵称，userRemove 按它匹配
+  user.dataset.nick = nick;
   user.onclick = function () {
     userInvite(nick);
   };
   var userLi = document.createElement('li');
+  userLi.dataset.nick = nick;
+  userLi.title = titleParts.join('；');
+  if (role.admin) { userLi.classList.add('admin'); }
+  if (role.member) { userLi.classList.add('member'); }
   userLi.appendChild(user);
   usersEl.appendChild(userLi);
 }
@@ -679,6 +774,10 @@ function userInvite(nick) {
   if (!nick || nick === myNick) {
     return; // 点自己不 invite
   }
+  if (!joined) {
+    pushSendFailure('尚未加入聊天室，邀请未发送。');
+    return;
+  }
   if (!window.confirm('邀请 ' + nick + ' 到一个随机生成的聊天室？')) {
     return;
   }
@@ -710,23 +809,42 @@ var COMMANDS = {
 
   info: function (args) {
     var text = asString(args.text);
+    var extra = (args.extraData && typeof args.extraData === 'object')
+      ? args.extraData : {};
     if (args.code === 'INVITE') {
-      if (!text) {
-        var extra = (args.extraData && typeof args.extraData === 'object')
-          ? args.extraData : {};
-        var inviter = asString(args.from) || asString(args.nick);
+      // 邀请人：顶层 from > extraData.from > 旧 extraData.nick。
+      // 频道合法时用结构化字段重组文本，保证 ?频道 链接可点且带 ws 参数；
+      // 频道名不做 Markdown 转义（Pri_x 的下划线转义会把链接频道改错）。
+      var inviter = messageSender(args) || asString(extra.nick) ||
+        asString(args.nick);
+      if (isValidChannelName(extra.channel)) {
         text = (inviter ? escapeMarkdown(inviter) + ' ' : '') +
-          '邀请你加入聊天室' +
-          (isNonEmptyString(extra.channel)
-            ? ' ?' + escapeMarkdown(extra.channel) : '') + '。';
+          '邀请您加入 ?' + extra.channel + ' 聊天室。';
+      } else if (!text) {
+        text = (inviter ? escapeMarkdown(inviter) + ' ' : '') +
+          '邀请您加入一个聊天室。';
       }
       args.text = text;
-      // 带昵称的 info（如 /me 动作）保留昵称显示，否则用 *
-      if (!isNonEmptyString(args.nick)) {
-        args.nick = '*';
-      }
-      args.type = args.type || 'invite';
+      if (inviter) { args.from = inviter; }
+      args.nick = '*';
+      args.type = 'invite';
       pushMessage(args); // isMentioned 对 INVITE 触发 notify
+      return;
+    }
+    if (args.code === 'INVITE_SENT') {
+      if (isValidChannelName(extra.channel)) {
+        text = '您邀请了 ' +
+          (isNonEmptyString(extra.target)
+            ? escapeMarkdown(extra.target) + ' ' : '') +
+          '加入 ?' + extra.channel + ' 聊天室。';
+      }
+      if (!text) {
+        return;
+      }
+      args.text = text;
+      args.nick = '*';
+      args.type = 'info'; // 自己发出的邀请不算提及/未读
+      pushMessage(args);
       return;
     }
     if (!text) {
@@ -736,8 +854,18 @@ var COMMANDS = {
     if (!isNonEmptyString(args.nick)) {
       args.nick = '*';
     }
-    args.type = args.type || 'info';
+    args.type = args.type || (args.code === 'EMOTE' ? 'emote' : 'info');
     pushMessage(args);
+    if (args.code === 'KICKED_BY_SELF') {
+      // /kickme 踢掉自己后不要自动重连重加入（那会抵消 kickme）；
+      // 停在手动重新加入，旧 join 载荷一并清掉，点击后重新填昵称。
+      joined = false;
+      joinPayload = null;
+      pendingManualJoin = false;
+      awaitingManualRejoin = true;
+      suppressReconnect = true;
+      showRejoinButton();
+    }
   },
 
   warn: function (args) {
@@ -748,6 +876,16 @@ var COMMANDS = {
     args.text = text;
     args.nick = '!';
     pushMessage(args);
+    if (args.code === 'ALREADY_JOINED') {
+      // 服务端认为已加入（重复 join 的回执）：不是加入失败，
+      // 不能清载荷弹重新加入，否则会和服务端互相等死。
+      joined = true;
+      awaitingManualRejoin = false;
+      suppressReconnect = false;
+      removeRejoinButton();
+      startHeartbeat();
+      return;
+    }
     if (!joined && !homepageMode) {
       // 加入前收到 warn 视为加入失败：不自动用同一载荷死循环重连
       joinPayload = null;
@@ -765,19 +903,47 @@ var COMMANDS = {
     removeRejoinButton();
     startHeartbeat();
 
-    var rawNicks = Array.isArray(args.nicks) ? args.nicks : [];
-    var nicks = [];
-    rawNicks.forEach(function (nick) {
-      if (isNonEmptyString(nick) && nicks.indexOf(nick) === -1) {
-        nicks.push(nick);
+    if (typeof args.level === 'number') { myLevel = args.level; }
+    if (isNonEmptyString(args.utype)) { myUtype = args.utype; }
+
+    // 新后端：users 为含自身在内的结构化列表 [{nick,trip,level,utype}]，
+    // 顶层 level/utype 为自身身份；旧后端只有 nicks（不含自身）。
+    // 两者都消费，nicks 元素为对象时同样容错。
+    var entries = [];
+    var seenNicks = [];
+    function addEntry(nick, meta) {
+      if (isNonEmptyString(nick) && seenNicks.indexOf(nick) === -1) {
+        seenNicks.push(nick);
+        entries.push({ nick: nick, meta: meta || {} });
       }
-    });
-    if (myNick && nicks.indexOf(myNick) === -1) {
-      nicks.push(myNick);
     }
+    if (Array.isArray(args.users)) {
+      args.users.forEach(function (user) {
+        if (user && typeof user === 'object') {
+          addEntry(asString(user.nick) || asString(user.name), user);
+        } else {
+          addEntry(asString(user), {});
+        }
+      });
+    }
+    if (entries.length === 0 && Array.isArray(args.nicks)) {
+      args.nicks.forEach(function (nick) {
+        if (nick && typeof nick === 'object') {
+          addEntry(asString(nick.nick) || asString(nick.name), nick);
+        } else {
+          addEntry(asString(nick), {});
+        }
+      });
+    }
+    if (myNick && seenNicks.indexOf(myNick) === -1) {
+      addEntry(myNick, {
+        nick: myNick, trip: args.trip, level: args.level, utype: args.utype
+      });
+    }
+    var nicks = entries.map(function (entry) { return entry.nick; });
 
     usersClear();
-    nicks.forEach(userAdd);
+    entries.forEach(function (entry) { userAdd(entry.nick, entry.meta); });
 
     var trip = normalizeTrip(args.trip);
     var key = isNonEmptyString(args.key) ? args.key : '';
@@ -814,10 +980,25 @@ var COMMANDS = {
       versionEl.textContent = asString(args.ver);
     }
 
+    if (accountEl && (myUtype || myLevel !== null)) {
+      accountEl.title = '身份：' + (myUtype || '-') +
+        (myLevel !== null ? '；level：' + myLevel : '');
+    }
+
     pushMessage({
       nick: '*',
       text: '在线的用户：' + nicks.map(escapeMarkdown).join(', ')
     });
+
+    if (!hasJoinedOnce) {
+      hasJoinedOnce = true;
+      // 桌面端加入后直接聚焦输入框可打字；触屏不抢焦点以免弹键盘。
+      var input = $('#chatinput');
+      if (input && window.matchMedia &&
+          window.matchMedia('(pointer: fine)').matches) {
+        input.focus();
+      }
+    }
   },
 
   onlineAdd: function (args) {
@@ -825,7 +1006,7 @@ var COMMANDS = {
     if (!isNonEmptyString(nick)) {
       return;
     }
-    userAdd(nick);
+    userAdd(nick, args);
     if (nick !== myNick && joinedLeftEnabled()) {
       var client = normalizeClient(args.client);
       pushMessage({
@@ -833,6 +1014,7 @@ var COMMANDS = {
         trip: normalizeTrip(args.trip),
         type: 'join',
         from: nick,
+        time: args.time,
         text: escapeMarkdown(nick) + ' 加入聊天室' +
           (client ? '\n###### 来自 ' + escapeMarkdown(client) : '')
       });
@@ -846,7 +1028,10 @@ var COMMANDS = {
     }
     userRemove(nick);
     if (nick !== myNick && joinedLeftEnabled()) {
-      pushMessage({ nick: '*', text: escapeMarkdown(nick) + ' 离开聊天室' });
+      pushMessage({
+        nick: '*', type: 'leave', from: nick, time: args.time,
+        text: escapeMarkdown(nick) + ' 离开聊天室'
+      });
     }
   },
 
@@ -899,7 +1084,8 @@ function handleHomepageInfo(args) {
     '##### ' + escapeMarkdown(ver) + ' 在线人数：' + escapeMarkdown(online) + '\n' +
     '-----\n' +
     '### 欢迎来到 ETO-Chat，这是一个简洁轻小的聊天室网站。\n' +
-    '\\>\\> 第一次来？来[公共聊天室](?公共聊天室)看看吧！<<\n' +
+    '\\>\\> 第一次来？来[公共聊天室](' + channelHref('公共聊天室') +
+    ')看看吧！<<\n' +
     '你也可以创建自己的聊天室：在地址后加上 `?频道名` 即可。\n' +
     '-----\n' +
     '基于十字街 [CrosSt-Chat/CSC-main](https://github.com/CrosSt-Chat/CSC-main/)' +
@@ -1042,6 +1228,9 @@ function scheduleReconnect() {
   if (suppressReconnect || awaitingManualRejoin || reconnectTimer !== null) {
     return;
   }
+  if (homepageMode && homeBannerShown) {
+    return; // 首页 getinfo 后服务端主动断开是正常流程，不重连刷屏
+  }
   var delay = Math.min(30000, 1000 * Math.pow(2, reconnectAttempts));
   delay += Math.floor(Math.random() * 1000); // jitter
   if (delay > 30000) {
@@ -1059,6 +1248,10 @@ function scheduleReconnect() {
 }
 
 function connect() {
+  if (ws && (ws.readyState === WebSocket.OPEN ||
+      ws.readyState === WebSocket.CONNECTING)) {
+    return; // 已有连接/正在连接：不叠第二个 socket（会双弹昵称框/双 join）
+  }
   if (reconnectTimer !== null) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -1075,6 +1268,7 @@ function connect() {
   joined = false;
 
   socket.onopen = function () {
+    if (ws !== socket) { return; } // 过期 socket 的事件一律忽略
     lastSeen = Date.now();
     if (homepageMode) {
       send({ cmd: 'getinfo' });
@@ -1084,6 +1278,7 @@ function connect() {
   };
 
   socket.onmessage = function (message) {
+    if (ws !== socket) { return; }
     lastSeen = Date.now(); // 任何消息都刷新存活时间
     var args;
     try {
@@ -1109,14 +1304,18 @@ function connect() {
   };
 
   socket.onerror = function () {
+    if (ws !== socket) { return; }
     pushConnectionFailure();
   };
 
   socket.onclose = function () {
+    if (ws !== socket) { return; }
     joined = false;
     stopHeartbeat();
-    if (ws === socket) {
-      ws = null;
+    ws = null;
+    usersClear(); // 断线后在线列表即失效，不留可点的旧名单
+    if (homepageMode && homeBannerShown) {
+      return; // 首页信息已拿到，服务端断开属正常，不重连
     }
     if (suppressReconnect || awaitingManualRejoin) {
       return; // 手动取消/等待手动重新加入，不死循环
@@ -1128,13 +1327,16 @@ function connect() {
 
 /* ---------- 输入与提交 ---------- */
 
-function pushSendFailure() {
+function pushSendFailure(text) {
   var now = Date.now();
   if (now - sendFailureNoticeAt < 3000) {
     return;
   }
   sendFailureNoticeAt = now;
-  pushMessage({ nick: '!', text: '尚未连接到服务器，消息未发送（输入内容已保留）。' });
+  pushMessage({
+    nick: '!',
+    text: text || '尚未连接到服务器，消息未发送（输入内容已保留）。'
+  });
 }
 
 function submitChat() {
@@ -1151,6 +1353,12 @@ function submitChat() {
       nick: '!',
       text: '消息过长（' + text.length + ' 字，上限 16000 字），未发送。'
     });
+    return;
+  }
+  if (!homepageMode && !joined) {
+    // 未加入时后端会以权限不足拒绝并丢弃消息；本地先拦下并保留输入。
+    pushSendFailure('尚未加入聊天室，消息未发送（输入内容已保留）。' +
+      '请先完成昵称加入，或点击「重新加入」。');
     return;
   }
   if (!send({ cmd: 'chat', text: text })) {
@@ -1189,6 +1397,15 @@ function isSidebarPinned() {
   return !!(pin && pin.checked);
 }
 
+function syncSidebarToggle() {
+  var toggle = $('#sidebar-toggle');
+  var content = $('#sidebar-content');
+  if (toggle && content) {
+    toggle.setAttribute('aria-expanded',
+      content.classList.contains('hidden') ? 'false' : 'true');
+  }
+}
+
 function openSidebar() {
   var content = $('#sidebar-content');
   var sidebar = $('#sidebar');
@@ -1198,6 +1415,7 @@ function openSidebar() {
   if (sidebar) {
     sidebar.classList.add('expand');
   }
+  syncSidebarToggle();
 }
 
 function closeSidebar(force) {
@@ -1212,6 +1430,7 @@ function closeSidebar(force) {
   if (sidebar) {
     sidebar.classList.remove('expand');
   }
+  syncSidebarToggle();
 }
 
 function bindCheckbox(id, storageKey, onChange) {
@@ -1536,6 +1755,9 @@ function bindUi() {
       if (messages) {
         messages.innerHTML = '';
       }
+      if (awaitingManualRejoin) {
+        showRejoinButton(); // 清空不能把唯一的重新加入入口也清掉
+      }
     };
   }
 
@@ -1563,6 +1785,12 @@ function bindUi() {
   if (wsAddressInput) {
     wsAddressInput.value = wsAddress; // 显示当前实际地址
   }
+  // 保存/清除后去掉 URL 里的 ?ws= 再跳转：否则 URL 参数优先级最高，
+  // 侧边栏改的地址永远不生效。频道名保留。
+  function reloadWithoutWsParam() {
+    var search = myChannel ? '?' + encodeURIComponent(myChannel) : '';
+    window.location.href = window.location.pathname + search;
+  }
   var wsApply = $('#ws-address-apply');
   if (wsApply) {
     wsApply.onclick = function () {
@@ -1575,14 +1803,14 @@ function bindUi() {
         return;
       }
       localStorageSet('eto-ws-address', value);
-      window.location.reload();
+      reloadWithoutWsParam();
     };
   }
   var wsClear = $('#ws-address-clear');
   if (wsClear) {
     wsClear.onclick = function () {
       localStorageRemove('eto-ws-address');
-      window.location.reload();
+      reloadWithoutWsParam();
     };
   }
 

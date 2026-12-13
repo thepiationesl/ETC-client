@@ -360,3 +360,17 @@ input{
   display: inline-block;
   padding: 6px 4px;
 }
+
+/* Rejoin entry + online-list role emphasis (colours from the scheme). */
+.rejoin-action {
+  min-height: 44px;
+  margin: 4px 0;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+#users a {
+  cursor: pointer;
+}
+#users li.admin a {
+  font-weight: bold;
+}
