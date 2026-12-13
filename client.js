@@ -955,6 +955,8 @@ function userAdd(nick, meta) {
     if (nick === myNick) {
       return;
     }
+    // 不冒泡到 document 的关菜单监听，否则刚打开就被同一次 click 关掉。
+    e.stopPropagation();
     openUserMenu(nick, userMeta[nick].trip, e.clientX, e.clientY);
   };
   user.oncontextmenu = function (e) {
