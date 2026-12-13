@@ -111,12 +111,21 @@ ul li {
   position: fixed;
   bottom: 0;
   width: 100%;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
+  z-index: 5;
 }
 #chatform {
   border-top: 1px solid;
+  display: flex;
+  align-items: stretch;
 }
 #chatinput {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  max-height: 40dvh;
+  overflow-y: auto;
   padding: 1em;
   box-sizing: border-box;
 }
@@ -125,12 +134,17 @@ ul li {
   top: 0;
   bottom: 0;
   right: 0;
-  padding: 1em;
+  max-width: 85vw;
+  max-height: 100dvh;
+  box-sizing: border-box;
+  padding: 3.5em 1em 1em;
   border-left: solid 1px;
-  overflow-y: auto;
+  overflow: auto;
+  z-index: 10;
 }
 #sidebar-content {
   width: 180px;
+  max-width: calc(85vw - 2em);
   padding-bottom: 10%;
 }
 h1,h2,h3,h4,h5,h6 {
@@ -195,12 +209,31 @@ img {
   max-height: 800px;
 }
 
+/* The negative-margin nickname column needs ~1024px; below that it
+   would be clipped, so fall back to inline nicknames earlier. */
+@media only screen and (max-width: 1024px) {
+  #messages {
+    padding-left: 1em;
+    padding-right: 1em;
+  }
+  .nick {
+    margin: 0;
+    float: none;
+    text-align: left;
+    display: inline;
+  }
+  .text {
+    display: inline;
+  }
+}
+
 @media only screen and (max-width: 800px) {
   .messages {
     border: none;
   }
   #messages {
     padding: 0.5em;
+    padding-top: 3.5em;
   }
   .message {
     padding-bottom: 0.5em;
@@ -213,6 +246,14 @@ img {
   }
   .text {
     display: inline;
+  }
+  /* 16px prevents iOS Safari from auto-zooming on focus. */
+  #chatinput,
+  #ws-address {
+    font-size: 16px;
+  }
+  img {
+    max-width: 100%;
   }
   #sidebar {
     top: 0.5em;
@@ -235,4 +276,87 @@ input{
     height: 13px;
     top: auto;
     left: unset;
+}
+
+/* --- Audit fixes: layout only; colours come from the scheme, so new
+   elements use inherit / currentColor / transparent. --- */
+#sidebar-toggle {
+  position: fixed;
+  top: calc(0.5em + env(safe-area-inset-top, 0px));
+  right: calc(0.5em + env(safe-area-inset-right, 0px));
+  z-index: 20;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: inherit;
+  background: rgba(128, 128, 128, 0.25);
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1;
+}
+#send-button {
+  flex: 0 0 auto;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 8px 16px;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-left: 1px solid currentColor;
+  cursor: pointer;
+}
+#ws-address {
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  padding: 8px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+#ws-address-apply,
+#ws-address-clear {
+  min-height: 40px;
+  margin-top: 4px;
+  padding: 6px 10px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.upstream-note {
+  font-size: 11px;
+  opacity: 0.75;
+  word-break: break-word;
+}
+.text table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+/* Bigger touch targets in the sidebar. */
+#sidebar-content input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+#sidebar-content label {
+  display: inline-block;
+  padding: 6px 2px;
+  vertical-align: middle;
+  cursor: pointer;
+}
+#sidebar-content select {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 4px;
+}
+#users a,
+#sidebar-content ul li a {
+  display: inline-block;
+  padding: 6px 4px;
 }

@@ -2,15 +2,17 @@
 <html lang="zh-cn">
 
 <head>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta charset="utf-8">
-  <title>十字街聊天室</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self' data:; connect-src 'self' ws: wss:; media-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <title>ETO-Chat 聊天室</title>
 
   <link rel="icon" href="favicon.ico" type="image/x-icon"/>
   <script src="icon.js"></script>
 
   <link rel="stylesheet" href="style.css">
-  <link id="scheme-link" rel="stylesheet" href="schemes/黑色系&#32;-&#32;寒夜.css">
+  <link id="scheme-link" rel="stylesheet" href="schemes/黑色系 - 寒夜.css">
 
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <script src="vendor/katex/katex.min.js"></script>
@@ -20,13 +22,13 @@
   <link id="highlight-link" rel="stylesheet" href="vendor/hljs/styles/rainbow.min.css">
   <script src="vendor/remarkable/remarkable.min.js"></script>
 
-  <meta name="keywords" content="聊天室, 聊天, 匿名聊天, 纯文字聊天室, WebSocket, 即时聊天, 十字街">
-  <meta name="description" content="十字街是一个简洁轻小的匿名聊天网站，可以方便地加入和创建聊天室，仅需一个昵称即可开始畅聊。聊天室内支持Markdown和LaTeX格式化，并拥有便于开发的API。">
+  <meta name="keywords" content="ETO-Chat, 聊天室, 聊天, 匿名聊天, 纯文字聊天室, WebSocket, 即时聊天">
+  <meta name="description" content="ETO-Chat 是一个简洁轻小的匿名聊天网站，可以方便地加入和创建聊天室，仅需一个昵称即可开始畅聊。聊天室内支持 Markdown 和 LaTeX 格式化。">
 </head>
 
 <body>
   <audio style="display: none" id="notify-sound" preload="auto" src="audio/notify.mp3">
-    <source src="audio/notify.mp3" type="audio/ogg">
+    <source src="audio/notify.mp3" type="audio/mpeg">
   </audio>
   <article class="container">
     <div id="messages" class="messages"></div>
@@ -34,23 +36,24 @@
   <footer id="footer">
     <div class="container">
       <form id="chatform" class="message">
-        <textarea id="chatinput" type="text" autocomplete="off" autofocus></textarea>
+        <textarea id="chatinput" autocomplete="off" enterkeyhint="send" placeholder="Enter 发送，Shift+Enter 换行；/w 昵称 内容 私聊，/me 动作"></textarea>
+        <button id="send-button" type="button">发送</button>
       </form>
     </div>
   </footer>
+  <button id="sidebar-toggle" type="button" aria-label="设置">☰</button>
   <nav id="sidebar">
     <div id="sidebar-content" class="hidden">
-      <h2><a href="index.html" target="_blank" rel="noopener noreferrer">十字街</a></h2>
+      <h2><a href="index.html" target="_blank" rel="noopener noreferrer">ETO-Chat</a></h2>
       <h5 id="version-text"></h5>
       <p>一个简洁轻小的聊天网站</p>
-      <p>邮箱：<a href="mailto://staff@crosst.chat/">staff@crosst.chat</a></p>
       <hr>
       <h3>账号管理</h3>
       <p>已登录的账号：</p>
       <p id ="account-name"></p>
       <p>
         <input id="auto-login" type="checkbox">
-        <label for="auto-login">下次自动以此昵称登录</label> 
+        <label for="auto-login">下次自动以此昵称登录</label>
       </p>
       <p>
         <button id="clear-account">清除账号信息</button>
@@ -85,24 +88,32 @@
         <input id="allow-imgur" type="checkbox" checked>
         <label for="allow-imgur" title="">查看图片消息</label>
       </p>
+      <h4>后端地址</h4>
+      <p>留空时自动推导后端地址；填写后点「保存并重连」生效，「恢复默认」清除已保存的地址。</p>
       <p>
-        <input id="allow-html" type="checkbox">
-        <label for="allow-html" title="">查看 HTML 消息</label>
+        <input id="ws-address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ws://127.0.0.1:52764">
       </p>
       <p>
-        <h4>选择站点配色</h4>
+        <button id="ws-address-apply" type="button">保存并重连</button>
+        <button id="ws-address-clear" type="button">恢复默认</button>
+      </p>
+      <h4>选择站点配色</h4>
+      <p>
         <select id="scheme-selector"></select>
       </p>
+      <h4>代码高光样式</h4>
       <p>
-        <h4>代码高光样式</h4>
         <select id="highlight-selector"></select>
       </p>
       <p>
         <button id="clear-messages">清空本页聊天记录</button>
       </p>
+      <hr>
+      <p class="upstream-note">基于十字街 <a href="https://github.com/CrosSt-Chat/CSC-main" target="_blank" rel="noopener noreferrer">CrosSt-Chat</a> / hack.chat 修改，保留上游归属。</p>
     </div>
   </nav>
+  <script src="ws-config.js"></script>
   <script src="client.js"></script>
 </body>
 
-</html> 
+</html>
