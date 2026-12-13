@@ -1,0 +1,99 @@
+body {
+  background: #031007;
+  color: #33ff66;
+  font-family: Default_sans;
+}
+textarea {
+  color: #33ff66;
+  font-family: Default_sans;
+}
+blockquote {
+  border-left: 3px solid #14532d;
+}
+hr {
+  border-top: 1px solid #14532d;
+}
+mark {
+  background-color: #33ff66;
+  color: #031007;
+}
+/* code color scheme: zenburn */
+code {
+  color: #a7ffb8;
+  background-color: #0a2413;
+  border: none;
+  font-family: Droid_sans_mono;
+}
+pre {
+  color: #33ff66;
+  background-color: #051a0c;
+  border: 1px solid #14532d;
+}
+button {
+  background-color: #0a2e16;
+  border: none;
+  color: #a7ffb8;
+  font-family: Default_sans;
+}
+select {
+  color: #a7ffb8;
+  background-color: #051a0c;
+  border-color: #14532d;
+  font-family: Default_sans;
+}
+table > thead > tr > th {
+  border-bottom: 2px solid #1e7d3c;
+}
+table > tbody > tr:nth-child(odd) > td, table > tbody > tr:nth-child(odd) > th {
+  background-color: #071f0e;
+}
+table > thead > tr > th, table > tbody > tr > th, table > tfoot > tr > th, table > thead > tr > td, table > tbody > tr > td, table > tfoot > tr > td {
+  border-top: 1px solid #14532d;
+}
+.message {
+  border-left: 1px solid #1e7d3c;
+}
+.refmessage {
+  border-left: 1px solid #1e7d3c;
+}
+.nick {
+  color: #33ff66;
+}
+.trip {
+  color: #1e7d3c;
+}
+.text a {
+  color: #a7ffb8;
+}
+.admin .nick {
+  color: #ccff66;
+}
+.member .nick {
+  color: #66ffcc;
+}
+.me .nick {
+  color: #ffcc66;
+}
+.info .nick,
+.info .text {
+  color: #66ff99;
+}
+.warn .nick,
+.warn .text {
+  color: #ff6666;
+}
+#footer {
+  background: #031007;
+}
+#sidebar {
+  background: #051a0c;
+  border-color: #14532d;
+}
+#chatform {
+  border-color: #14532d;
+}
+/* 弹窗/菜单/补全等浮层配色，跟随本主题 */
+:root {
+  --eto-surface: #071f0e;
+  --eto-text: #a7ffb8;
+}

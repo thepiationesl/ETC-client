@@ -149,6 +149,89 @@ function isValidChannelName(channel) {
     /^[A-Za-z0-9\u4e00-\u9fa5_-]{1,20}$/.test(channel);
 }
 
+/* 昵称合法性与后端 verifyNickname 一致：汉字/字母/数字/_-+.:;，
+   总长 <=16（汉字按 1.3 计），特殊字符 <=3。返回错误文案，合法返回 ''。 */
+function nickValidationError(nick) {
+  if (typeof nick !== 'string' || nick === '') {
+    return '请填写昵称。';
+  }
+  if (!/^[a-zA-Z0-9\u4e00-\u9fa5_\-+.:;]{1,16}$/.test(nick)) {
+    return '昵称只能包含汉字、字母、数字和 _-+.:;，且不超过 16 个字符。';
+  }
+  var weighted = nick.length +
+    ((nick.match(/[\u4e00-\u9fa5]/g) || []).length * 0.3);
+  if (weighted > 16) {
+    return '昵称太长了（汉字占 1.3 个字符，总长不超过 16）。';
+  }
+  if ((nick.match(/[-_+.:;]/g) || []).length > 3) {
+    return '昵称中的特殊字符（_-+.:;）不能超过 3 个。';
+  }
+  return '';
+}
+
+function channelValidationError(channel) {
+  if (typeof channel !== 'string' || channel === '') {
+    return '请填写频道名。';
+  }
+  if (!isValidChannelName(channel)) {
+    return '频道名只能包含汉字、字母、数字、_ 和 -，且不超过 20 个字符。';
+  }
+  return '';
+}
+
+/* 昵称颜色只接受 #rrggbb，其余一律不用（防样式注入）。 */
+function validColor(color) {
+  return (typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color))
+    ? color.toLowerCase() : '';
+}
+
+var NICK_COLOR_PALETTE = [
+  '#e06c75', '#d19a66', '#e5c07b', '#98c379', '#56b6c2',
+  '#61afef', '#c678dd', '#ff7eb6', '#7ec8a9', '#f2a65a'
+];
+
+function randomNickColor() {
+  return NICK_COLOR_PALETTE[
+    Math.floor(Math.random() * NICK_COLOR_PALETTE.length)];
+}
+
+/* 自己的昵称颜色：本地保存优先，没有则随机生成并保存。 */
+function mySavedColor() {
+  var saved = validColor(localStorageGet('saved-color'));
+  if (!saved) {
+    saved = randomNickColor();
+    localStorageSet('saved-color', saved);
+  }
+  return saved;
+}
+
+/* emoji 短代码子集（借 hack.chat 的 :shortcode: 形制，词表自选约 40 个，
+   不引入大词库）。只在普通文本 token 里转换，代码块/行内代码不转换。 */
+var EMOJI_SHORTCODES = {
+  ':smile:': '😄', ':laugh:': '😂', ':joy:': '😂', ':wink:': '😉',
+  ':blush:': '😊', ':heart_eyes:': '😍', ':kiss:': '😘', ':thinking:': '🤔',
+  ':sweat_smile:': '😅', ':cry:': '😢', ':sob:': '😭', ':angry:': '😠',
+  ':sleepy:': '😪', ':dizzy:': '😵', ':mask:': '😷', ':cool:': '😎',
+  ':heart:': '❤️', ':broken_heart:': '💔', ':+1:': '👍', ':-1:': '👎',
+  ':ok_hand:': '👌', ':clap:': '👏', ':pray:': '🙏', ':muscle:': '💪',
+  ':wave:': '👋', ':eyes:': '👀', ':fire:': '🔥', ':star:': '⭐',
+  ':sparkles:': '✨', ':tada:': '🎉', ':gift:': '🎁', ':coffee:': '☕',
+  ':tea:': '🍵', ':beer:': '🍺', ':cake:': '🎂', ':cat:': '🐱',
+  ':dog:': '🐶', ':fish:': '🐟', ':moon:': '🌙', ':sun:': '☀️',
+  ':rain:': '🌧️', ':snow:': '❄️', ':check:': '✅', ':x:': '❌',
+  ':question:': '❓', ':exclamation:': '❗', ':zzz:': '💤', ':poop:': '💩'
+};
+
+function applyEmojiShortcodes(escapedText) {
+  if (escapedText.indexOf(':') === -1) {
+    return escapedText;
+  }
+  return escapedText.replace(/:[a-z0-9_+-]+:/gi, function (code) {
+    var emoji = EMOJI_SHORTCODES[code.toLowerCase()];
+    return emoji || code;
+  });
+}
+
 /*
  * 站内频道链接。当前后端来自 URL ?ws= 时必须把 ws 参数带过去，
  * 否则邀请链接/首页链接在新标签页会连到同源或本地默认后端；
@@ -201,12 +284,12 @@ if (typeof Remarkable !== 'undefined') {
 
 function renderMarkdown(text) {
   if (!md) {
-    return escapeHtmlText(text).replace(/\n/g, '<br>');
+    return applyEmojiShortcodes(escapeHtmlText(text)).replace(/\n/g, '<br>');
   }
   try {
     return md.render(text);
   } catch (e) {
-    return escapeHtmlText(text).replace(/\n/g, '<br>');
+    return applyEmojiShortcodes(escapeHtmlText(text)).replace(/\n/g, '<br>');
   }
 }
 
@@ -287,7 +370,8 @@ if (md) {
   };
 
   md.renderer.rules.text = function (tokens, idx) {
-    var content = Remarkable.utils.escapeHtml(tokens[idx].content);
+    var content = applyEmojiShortcodes(
+      Remarkable.utils.escapeHtml(tokens[idx].content));
     if (content.indexOf('?') !== -1) {
       content = content.replace(/(^|\s)(\?)\S+?(?=[,.!?:)\u3002\uff0c\uff01\uff1f\uff1b\uff1a\uff09\u3011\u300d]?\s|$)/gm,
         function (match) {
@@ -350,6 +434,66 @@ var lastSent = [''];
 var lastSentPos = 0;
 var windowActive = true;
 var unread = 0;
+var pendingFormJoin = null;   // 弹窗/首页表单填好的加入信息（断线时等重连再发）
+var userMeta = {};            // nick -> {trip, color}，供用户菜单/忽略/颜色用
+var MAX_MESSAGES = 3000;      // 消息 DOM 上限，超出裁剪最旧
+
+/* 忽略名单：键为 'trip:<trip>' 或 'nick:<nick>'，localStorage 持久化。 */
+function loadIgnoredUsers() {
+  try {
+    var parsed = JSON.parse(localStorageGet('ignored-users') || '[]');
+    return Array.isArray(parsed)
+      ? parsed.filter(function (k) { return typeof k === 'string'; }) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+var ignoredUsers = loadIgnoredUsers();
+
+function ignoreKey(nick, trip) {
+  var normalized = normalizeTrip(trip);
+  return normalized ? 'trip:' + normalized : 'nick:' + asString(nick);
+}
+
+function isIgnoredUser(nick, trip) {
+  if (!nick || nick === '*' || nick === '!' || nick === myNick) {
+    return false;
+  }
+  return ignoredUsers.indexOf(ignoreKey(nick, trip)) !== -1 ||
+    ignoredUsers.indexOf('nick:' + nick) !== -1;
+}
+
+function setUserIgnored(nick, trip, ignored) {
+  var key = ignoreKey(nick, trip);
+  var idx = ignoredUsers.indexOf(key);
+  if (ignored && idx === -1) {
+    ignoredUsers.push(key);
+  } else if (!ignored && idx !== -1) {
+    ignoredUsers.splice(idx, 1);
+  }
+  localStorageSet('ignored-users', JSON.stringify(ignoredUsers));
+}
+
+/* 最近访问频道（借 hack.chat prevChannels）：最多 10 个，私密邀请房不记。 */
+function loadPrevChannels() {
+  try {
+    var parsed = JSON.parse(localStorageGet('prevChannels') || '[]');
+    return Array.isArray(parsed)
+      ? parsed.filter(isValidChannelName).slice(0, 10) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function recordPrevChannel(channel) {
+  if (!isValidChannelName(channel) || channel.indexOf('Pri_') === 0) {
+    return;
+  }
+  var list = loadPrevChannels().filter(function (c) { return c !== channel; });
+  list.unshift(channel);
+  localStorageSet('prevChannels', JSON.stringify(list.slice(0, 10)));
+}
 
 function removeStoredInfo() {
   localStorageSet('saved-stats', 'no-saved');
@@ -387,6 +531,27 @@ function notify() {
       });
     }
   } catch (e) { /* 自动播放被拦截时忽略 */ }
+}
+
+function desktopNotify(args) {
+  if (localStorageGet('desktop-notify') !== 'true' || !document.hidden) {
+    return;
+  }
+  if (typeof Notification === 'undefined' ||
+      Notification.permission !== 'granted') {
+    return;
+  }
+  try {
+    var sender = messageSender(args) || asString(args.nick) || 'ETO-Chat';
+    var notification = new Notification(sender + ' · ' +
+      (myChannel || 'ETO-Chat'), {
+      body: asString(args.text).slice(0, 120)
+    });
+    notification.onclick = function () {
+      window.focus();
+      notification.close();
+    };
+  } catch (e) { /* 通知被浏览器拒绝时忽略 */ }
 }
 
 function isAtBottom() {
@@ -483,8 +648,13 @@ function pushMessage(args) {
   var trip = normalizeTrip(args.trip);
   var from = asString(args.from);
 
-  if (isMentioned(args)) {
+  var mentioned = isMentioned(args);
+  var senderNick = messageSender(args) || nick;
+  var ignored = isIgnoredUser(senderNick, trip) &&
+    nick !== '*' && nick !== '!';
+  if (mentioned && !ignored) {
     notify();
+    desktopNotify(args);
   }
 
   var messageEl = document.createElement('div');
@@ -498,6 +668,9 @@ function pushMessage(args) {
   if (isNonEmptyString(args.type)) { messageEl.dataset.type = args.type; }
   if (isNonEmptyString(args.code)) { messageEl.dataset.code = args.code; }
 
+  if (mentioned && !ignored) {
+    messageEl.classList.add('mention');
+  }
   var role = deriveRole(args);
   if (myNick && nick === myNick) {
     messageEl.classList.add('me');
@@ -578,18 +751,22 @@ function pushMessage(args) {
       input.focus();
     };
 
-    nickLinkEl.oncontextmenu = function (e) {
-      if (args.type === 'whisper' || nick === '*' || nick === '!') {
-        return true;
-      }
-      e.preventDefault();
-      insertAtCursor('@' + nick + ' ');
-      var input = $('#chatinput');
-      if (input) {
-        input.focus();
-      }
-      return false;
-    };
+    var nickColor = validColor(args.color) ||
+      (nick === myNick ? mySavedColor() : '');
+    if (nickColor) {
+      nickLinkEl.style.color = nickColor;
+    }
+    if (nick !== '*' && nick !== '!') {
+      // 右键/长按昵称弹用户菜单（@他是其中一项；左键引用回复不变）。
+      nickLinkEl.oncontextmenu = function (e) {
+        e.preventDefault();
+        openUserMenu(nick, trip, e.clientX, e.clientY);
+        return false;
+      };
+      attachLongPress(nickLinkEl, function (x, y) {
+        openUserMenu(nick, trip, x, y);
+      });
+    }
 
     nickLinkEl.title = messageDate.toLocaleString();
     nickSpanEl.appendChild(nickLinkEl);
@@ -597,7 +774,24 @@ function pushMessage(args) {
 
   var textEl = document.createElement('p');
   textEl.classList.add('text');
-  textEl.innerHTML = renderMarkdown(text);
+  if (ignored) {
+    // 被忽略者消息折叠为一行占位，点击展开/收起原文。
+    messageEl.classList.add('ignored');
+    var fullHtml = renderMarkdown(text);
+    var placeholder = '已忽略 ' + senderNick + ' 的消息（点击展开）';
+    textEl.textContent = placeholder;
+    var expanded = false;
+    textEl.onclick = function () {
+      expanded = !expanded;
+      if (expanded) {
+        textEl.innerHTML = fullHtml;
+      } else {
+        textEl.textContent = placeholder;
+      }
+    };
+  } else {
+    textEl.innerHTML = renderMarkdown(text);
+  }
   messageEl.appendChild(textEl);
 
   var messagesEl = $('#messages');
@@ -606,11 +800,24 @@ function pushMessage(args) {
   }
   var atBottom = isAtBottom();
   messagesEl.appendChild(messageEl);
+  // DOM 上限：超过 MAX_MESSAGES 裁剪最旧（重新加入按钮所在消息保留）。
+  while (messagesEl.children.length > MAX_MESSAGES) {
+    var oldest = messagesEl.firstElementChild;
+    if (oldest && oldest.querySelector &&
+        oldest.querySelector('.rejoin-action') &&
+        messagesEl.children.length > 1) {
+      messagesEl.removeChild(messagesEl.children[1]);
+    } else if (oldest) {
+      messagesEl.removeChild(oldest);
+    } else {
+      break;
+    }
+  }
   if (atBottom) {
     window.scrollTo(0, document.body.scrollHeight);
   }
 
-  if (countsAsUnread(args)) {
+  if (!ignored && countsAsUnread(args)) {
     unread += 1;
   }
   updateTitle();
@@ -647,10 +854,7 @@ function showRejoinButton() {
       button.parentNode.removeChild(button);
     }
     if (ws && ws.readyState === WebSocket.OPEN) {
-      if (!getNickToJoin(myChannel)) {
-        awaitingManualRejoin = true;
-        showRejoinButton();
-      }
+      startJoinFlow(myChannel);
     } else {
       pendingManualJoin = true;
       connect();
@@ -690,7 +894,6 @@ function insertAtCursor(text) {
 /* ---------- 在线用户列表 ---------- */
 
 var onlineUsers = [];
-var ignoredUsers = [];
 
 function userAdd(nick, meta) {
   if (!isNonEmptyString(nick)) {
@@ -698,9 +901,15 @@ function userAdd(nick, meta) {
   }
   var usersEl = $('#users');
   var role = deriveRole(meta && typeof meta === 'object' ? meta : {});
+  userMeta[nick] = {
+    trip: normalizeTrip(meta && meta.trip) ||
+      (userMeta[nick] && userMeta[nick].trip) || '',
+    color: validColor(meta && meta.color) ||
+      (userMeta[nick] && userMeta[nick].color) || ''
+  };
   var titleParts = [nick === myNick
     ? '这是你自己'
-    : '点击邀请 ' + nick + ' 到一个随机生成的聊天室'];
+    : '点击打开 ' + nick + ' 的用户菜单（@他/私聊/邀请/忽略）'];
   if (meta && isNonEmptyString(meta.utype)) {
     titleParts.push('身份：' + meta.utype);
   }
@@ -719,6 +928,10 @@ function userAdd(nick, meta) {
           child.classList.toggle('admin', role.admin);
           child.classList.toggle('member', role.member);
           child.title = titleParts.join('；');
+          var link = child.querySelector('a');
+          if (link && userMeta[nick].color) {
+            link.style.color = userMeta[nick].color;
+          }
         }
       });
     }
@@ -728,12 +941,35 @@ function userAdd(nick, meta) {
   if (!usersEl) {
     return;
   }
+  var emptyEl = usersEl.querySelector('.users-empty');
+  if (emptyEl) {
+    usersEl.removeChild(emptyEl);
+  }
   var user = document.createElement('a');
   user.textContent = nick; // textContent 必须恰为昵称，userRemove 按它匹配
   user.dataset.nick = nick;
-  user.onclick = function () {
-    userInvite(nick);
+  if (userMeta[nick].color) {
+    user.style.color = userMeta[nick].color;
+  }
+  user.onclick = function (e) {
+    if (nick === myNick) {
+      return;
+    }
+    openUserMenu(nick, userMeta[nick].trip, e.clientX, e.clientY);
   };
+  user.oncontextmenu = function (e) {
+    if (nick === myNick) {
+      return true;
+    }
+    e.preventDefault();
+    openUserMenu(nick, userMeta[nick].trip, e.clientX, e.clientY);
+    return false;
+  };
+  attachLongPress(user, function (x, y) {
+    if (nick !== myNick) {
+      openUserMenu(nick, userMeta[nick].trip, x, y);
+    }
+  });
   var userLi = document.createElement('li');
   userLi.dataset.nick = nick;
   userLi.title = titleParts.join('；');
@@ -758,6 +994,20 @@ function userRemove(nick) {
       onlineUsers.splice(i, 1);
     }
   }
+  delete userMeta[nick];
+  showUsersEmptyPlaceholder();
+}
+
+function showUsersEmptyPlaceholder() {
+  var usersEl = $('#users');
+  if (!usersEl || onlineUsers.length > 0 ||
+      usersEl.querySelector('.users-empty')) {
+    return;
+  }
+  var li = document.createElement('li');
+  li.className = 'users-empty';
+  li.textContent = '暂无在线用户';
+  usersEl.appendChild(li);
 }
 
 function usersClear() {
@@ -768,6 +1018,8 @@ function usersClear() {
     }
   }
   onlineUsers.length = 0;
+  userMeta = {};
+  showUsersEmptyPlaceholder();
 }
 
 function userInvite(nick) {
@@ -778,17 +1030,123 @@ function userInvite(nick) {
     pushSendFailure('尚未加入聊天室，邀请未发送。');
     return;
   }
-  if (!window.confirm('邀请 ' + nick + ' 到一个随机生成的聊天室？')) {
-    return;
-  }
   if (!send({ cmd: 'invite', nick: nick })) {
     pushSendFailure();
   }
 }
 
-function userIgnore(nick) {
-  if (nick && ignoredUsers.indexOf(nick) === -1) {
-    ignoredUsers.push(nick);
+function userIgnore(nick, trip) {
+  setUserIgnored(nick, trip, true);
+}
+
+/* 长按（触屏）触发回调，并吞掉随后的 click，避免误触引用回复。 */
+function attachLongPress(el, callback) {
+  var timer = null;
+  var fired = false;
+  el.addEventListener('touchstart', function (e) {
+    fired = false;
+    var touch = e.touches && e.touches[0];
+    var x = touch ? touch.clientX : 0;
+    var y = touch ? touch.clientY : 0;
+    timer = setTimeout(function () {
+      fired = true;
+      callback(x, y);
+    }, 500);
+  }, { passive: true });
+  ['touchend', 'touchmove', 'touchcancel'].forEach(function (type) {
+    el.addEventListener(type, function () {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    }, { passive: true });
+  });
+  el.addEventListener('click', function (e) {
+    if (fired) {
+      fired = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+}
+
+/* 用户菜单（借 hack.chat 右键菜单形制，自行实现）：
+   在线列表点击/右键/长按、消息昵称右键/长按均可打开。 */
+function closeUserMenu() {
+  var menu = $('#user-menu');
+  if (menu) {
+    menu.classList.add('hidden');
+    menu.innerHTML = '';
+  }
+}
+
+function openUserMenu(nick, trip, x, y) {
+  var menu = $('#user-menu');
+  if (!menu || !nick || nick === myNick) {
+    return;
+  }
+  menu.innerHTML = '';
+  var ignored = isIgnoredUser(nick, trip);
+  var items = [
+    {
+      label: '@' + nick,
+      action: function () {
+        insertAtCursor('@' + nick + ' ');
+        focusChatInput();
+      }
+    },
+    {
+      label: '私聊 ' + nick,
+      action: function () {
+        var input = $('#chatinput');
+        if (input) {
+          input.value = '/w ' + nick + ' ';
+          input.selectionStart = input.selectionEnd = input.value.length;
+          updateInputSize();
+        }
+        focusChatInput();
+      }
+    },
+    {
+      label: '邀请到随机聊天室',
+      action: function () { userInvite(nick); }
+    },
+    {
+      label: ignored ? '取消忽略 ' + nick : '忽略 ' + nick,
+      action: function () {
+        setUserIgnored(nick, trip, !ignored);
+        pushMessage({
+          nick: '*',
+          text: ignored
+            ? '已取消忽略 ' + escapeMarkdown(nick) + '。'
+            : '已忽略 ' + escapeMarkdown(nick) +
+              '，其消息将折叠显示（在用户菜单里可取消）。'
+        });
+      }
+    }
+  ];
+  items.forEach(function (item) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'menuitem');
+    button.textContent = item.label;
+    button.onclick = function () {
+      closeUserMenu();
+      item.action();
+    };
+    menu.appendChild(button);
+  });
+  menu.classList.remove('hidden');
+  var maxX = window.innerWidth - menu.offsetWidth - 8;
+  var maxY = window.innerHeight - menu.offsetHeight - 8;
+  menu.style.left = Math.max(8, Math.min(x || 8, maxX)) + 'px';
+  menu.style.top = Math.max(8, Math.min(y || 8, maxY)) + 'px';
+}
+
+function focusChatInput() {
+  var input = $('#chatinput');
+  if (input) {
+    input.focus();
   }
 }
 
@@ -897,6 +1255,11 @@ var COMMANDS = {
 
   onlineSet: function (args) {
     joined = true;
+    recordPrevChannel(myChannel);
+    var ownColor = validColor(args.color);
+    if (ownColor) {
+      localStorageSet('saved-color', ownColor);
+    }
     awaitingManualRejoin = false;
     suppressReconnect = false;
     reconnectAttempts = 0;
@@ -937,7 +1300,8 @@ var COMMANDS = {
     }
     if (myNick && seenNicks.indexOf(myNick) === -1) {
       addEntry(myNick, {
-        nick: myNick, trip: args.trip, level: args.level, utype: args.utype
+        nick: myNick, trip: args.trip, level: args.level, utype: args.utype,
+        color: args.color || mySavedColor()
       });
     }
     var nicks = entries.map(function (entry) { return entry.nick; });
@@ -1070,30 +1434,300 @@ var COMMANDS = {
   }
 };
 
+/* ---------- 斜杠命令表 / 补全 / 本地 /help ---------- */
+
+/* 命令与等级按后端 ETC-main 的 requiredLevel 对齐（member>=2, admin>=4,
+   root>=10）；/help 由前端本地拦截即时展示（后端亦有 /help 兜底）。
+   补全列表借 hack.chat 的形制自行实现。 */
+var SLASH_COMMANDS = [
+  { name: 'help', args: '', desc: '显示命令帮助（本地）', level: 0 },
+  { name: 'w', args: '昵称 内容', desc: '私聊指定用户', level: 1 },
+  { name: 'r', args: '内容', desc: '回复最近一次私聊', level: 1 },
+  { name: 'me', args: '动作', desc: '以动作形式发言', level: 1 },
+  { name: 'kickme', args: '昵称', desc: '把卡住的同名连接踢出本频道', level: 1 },
+  { name: 'elevate', args: '口令', desc: '用口令提升权限', level: 1 },
+  { name: 'stats', args: '', desc: '查看服务器统计（member）', level: 2 },
+  { name: 'ban', args: '昵称', desc: '封禁用户（admin）', level: 4 },
+  { name: 'unban', args: '昵称', desc: '解除封禁（admin）', level: 4 },
+  { name: 'banip', args: 'IP', desc: '封禁 IP（admin）', level: 4 },
+  { name: 'unbanall', args: '', desc: '解除全部封禁（admin）', level: 4 },
+  { name: 'mute', args: '昵称 [分钟]', desc: '禁言用户（admin）', level: 4 },
+  { name: 'unmute', args: '昵称', desc: '解除禁言（admin）', level: 4 },
+  { name: 'broadcast', args: '内容', desc: '全站广播（admin）', level: 4 },
+  { name: 'roomlist', args: '', desc: '列出房间（admin）', level: 4 },
+  { name: 'ipcheck', args: '规则 [类型]', desc: '查询 IP 规则（admin）', level: 4 },
+  { name: 'lockroom', args: '', desc: '锁定当前房间（admin）', level: 4 },
+  { name: 'unlockroom', args: '', desc: '解锁当前房间（admin）', level: 4 },
+  { name: 'locksite', args: '', desc: '锁定全站（admin）', level: 4 },
+  { name: 'unlocksite', args: '', desc: '解锁全站（admin）', level: 4 },
+  { name: 'addmem', args: 'trip', desc: '按 trip 添加 member（admin）', level: 4 },
+  { name: 'delmem', args: 'trip', desc: '按 trip 移除 member（admin）', level: 4 },
+  { name: 'addadmin', args: 'trip', desc: '按 trip 添加 admin（root）', level: 10 },
+  { name: 'deladmin', args: 'trip', desc: '按 trip 移除 admin（root）', level: 10 },
+  { name: 'reload', args: '', desc: '重载服务端模块（root）', level: 10 }
+];
+
+function visibleSlashCommands() {
+  // 已知等级时按等级过滤；未知（未加入）只露普通命令 + /help。
+  var cap = (typeof myLevel === 'number') ? myLevel : 1;
+  return SLASH_COMMANDS.filter(function (cmd) { return cmd.level <= cap; });
+}
+
+function showHelpMessage() {
+  var lines = ['### 命令帮助', '', '| 命令 | 参数 | 说明 |', '| --- | --- | --- |'];
+  visibleSlashCommands().forEach(function (cmd) {
+    lines.push('| `/' + cmd.name + '` | ' + (cmd.args || '—') +
+      ' | ' + cmd.desc + ' |');
+  });
+  lines.push(
+    '',
+    '### 手势与快捷键',
+    '- 点消息昵称：引用回复；右键/长按昵称或点在线用户：用户菜单（@他/私聊/邀请/忽略）。',
+    '- 输入 `#ban` 后点昵称：封禁（需管理员权限）。',
+    '- 输入 `/` 弹出命令补全：↑↓ 选择、Tab/Enter 补全、Esc 关闭。',
+    '- Tab 补全 @昵称；↑↓ 翻发送历史；Esc 清空输入。',
+    '- 「预览」按钮查看 Markdown 渲染效果；支持 `:smile:`、`:heart:`、`:+1:` 等 emoji 短代码（代码块内不转换）。',
+    '- 消息支持 Markdown 与（侧栏开启后）LaTeX；`?频道名` 会自动变成频道链接。'
+  );
+  pushMessage({ nick: '*', type: 'info', text: lines.join('\n') });
+}
+
+var commandPopupItems = [];
+var commandPopupIndex = 0;
+
+function closeCommandPopup() {
+  var popup = $('#command-popup');
+  if (popup) {
+    popup.classList.add('hidden');
+    popup.innerHTML = '';
+  }
+  commandPopupItems = [];
+  commandPopupIndex = 0;
+}
+
+function commandPopupOpen() {
+  var popup = $('#command-popup');
+  return !!(popup && !popup.classList.contains('hidden') &&
+    commandPopupItems.length > 0);
+}
+
+function renderCommandPopup() {
+  var popup = $('#command-popup');
+  if (!popup) {
+    return;
+  }
+  popup.innerHTML = '';
+  commandPopupItems.forEach(function (cmd, idx) {
+    var item = document.createElement('div');
+    item.className = 'command-item' +
+      (idx === commandPopupIndex ? ' selected' : '');
+    item.setAttribute('role', 'option');
+    var name = document.createElement('span');
+    name.className = 'command-name';
+    name.textContent = '/' + cmd.name;
+    var args = document.createElement('span');
+    args.className = 'command-args';
+    args.textContent = cmd.args;
+    var desc = document.createElement('span');
+    desc.className = 'command-desc';
+    desc.textContent = cmd.desc;
+    item.appendChild(name);
+    item.appendChild(args);
+    item.appendChild(desc);
+    item.onmousedown = function (e) {
+      e.preventDefault(); // 不抢输入框焦点
+      completeCommand(cmd);
+    };
+    popup.appendChild(item);
+  });
+  popup.classList.toggle('hidden', commandPopupItems.length === 0);
+}
+
+/* 输入以 / 开头且还没打空格时，按前缀过滤命令。 */
+function updateCommandPopup() {
+  var input = $('#chatinput');
+  if (!input) {
+    return;
+  }
+  var match = /^\/([a-z]*)$/i.exec(input.value);
+  if (!match) {
+    closeCommandPopup();
+    return;
+  }
+  var prefix = match[1].toLowerCase();
+  commandPopupItems = visibleSlashCommands().filter(function (cmd) {
+    return cmd.name.indexOf(prefix) === 0;
+  });
+  commandPopupIndex = 0;
+  renderCommandPopup();
+}
+
+function moveCommandPopup(delta) {
+  if (!commandPopupOpen()) {
+    return;
+  }
+  var count = commandPopupItems.length;
+  commandPopupIndex = (commandPopupIndex + delta + count) % count;
+  renderCommandPopup();
+}
+
+function completeCommand(cmd) {
+  var input = $('#chatinput');
+  if (!input || !cmd) {
+    return;
+  }
+  input.value = '/' + cmd.name + ' '; // 尾随空格使补全弹窗不再重开
+  input.selectionStart = input.selectionEnd = input.value.length;
+  closeCommandPopup();
+  updateInputSize();
+  updatePreview();
+  input.focus();
+}
+
+/* ---------- 发送前预览（借 hack.chat 眼睛预览形制） ---------- */
+
+var previewVisible = false;
+
+function updatePreview() {
+  var input = $('#chatinput');
+  var preview = $('#preview');
+  var button = $('#preview-button');
+  var hasContent = !!(input && input.value.trim() !== '');
+  if (button) {
+    button.disabled = !hasContent;
+  }
+  if (!preview) {
+    return;
+  }
+  if (!previewVisible || !hasContent) {
+    preview.classList.add('hidden');
+    preview.innerHTML = '';
+    return;
+  }
+  // 与消息渲染同一管线（含图片白名单/链接校验/emoji），同等净化。
+  preview.innerHTML = renderMarkdown(input.value);
+  preview.classList.remove('hidden');
+  updateInputSize();
+}
+
 /* ---------- 首页 ---------- */
 
-function handleHomepageInfo(args) {
-  if (!homepageMode || homeBannerShown) {
-    return; // 防重复横幅（含重连后再次收到 setinfo）
+/* 首页一屏加入（借 hack.chat JoinMenu + crosst 首页信息架构的形制，
+   自行实现）：公告、公共频道实时人数、最近访问、在线人数/版本号。 */
+function renderChannelList(listEl, channels, emptyText) {
+  if (!listEl) {
+    return;
   }
-  var ver = asString(args.ver) || '获取失败';
-  var online = asString(args.online) || '获取失败';
+  listEl.innerHTML = '';
+  if (!channels.length) {
+    var empty = document.createElement('li');
+    empty.className = 'channel-empty';
+    empty.textContent = emptyText;
+    listEl.appendChild(empty);
+    return;
+  }
+  channels.forEach(function (entry) {
+    var li = document.createElement('li');
+    var nameLink = document.createElement('a');
+    nameLink.textContent = entry.name;
+    nameLink.title = '填入频道名';
+    nameLink.onclick = function () {
+      var channelInput = $('#home-channel');
+      if (channelInput) {
+        channelInput.value = entry.name;
+        hideJoinError('#home-error');
+        var nickInput = $('#home-nick');
+        if (nickInput && !nickInput.value) {
+          nickInput.focus();
+        }
+      }
+    };
+    li.appendChild(nameLink);
+    if (typeof entry.count === 'number') {
+      var count = document.createElement('span');
+      count.className = 'channel-count';
+      count.textContent = '（' + entry.count + ' 人在线）';
+      li.appendChild(count);
+    }
+    var enter = document.createElement('a');
+    enter.className = 'channel-enter';
+    enter.textContent = '进入';
+    enter.href = channelHref(entry.name);
+    li.appendChild(enter);
+    listEl.appendChild(li);
+  });
+}
+
+function normalizePublicChannels(raw) {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  var out = [];
+  raw.forEach(function (entry) {
+    if (entry && typeof entry === 'object' &&
+        isValidChannelName(asString(entry.name)) &&
+        asString(entry.name).indexOf('Pri_') !== 0) {
+      out.push({
+        name: asString(entry.name),
+        count: (typeof entry.count === 'number' && isFinite(entry.count))
+          ? entry.count : null
+      });
+    } else if (isValidChannelName(asString(entry)) &&
+        asString(entry).indexOf('Pri_') !== 0) {
+      out.push({ name: asString(entry), count: null });
+    }
+  });
+  return out;
+}
+
+function renderHomeNotice(notice) {
+  var noticeEl = $('#home-notice');
+  if (!noticeEl) {
+    return;
+  }
+  if (isNonEmptyString(notice)) {
+    // 公告走与消息相同的 Markdown 净化管线（原始 HTML 转义、链接白名单）。
+    noticeEl.innerHTML = renderMarkdown(notice);
+    noticeEl.classList.remove('hidden');
+  } else {
+    noticeEl.innerHTML = '';
+    noticeEl.classList.add('hidden');
+  }
+}
+
+function handleHomepageInfo(args) {
+  if (!homepageMode) {
+    return;
+  }
   homeBannerShown = true;
-  var homeContent =
-    '# ETO-Chat\n' +
-    '##### ' + escapeMarkdown(ver) + ' 在线人数：' + escapeMarkdown(online) + '\n' +
-    '-----\n' +
-    '### 欢迎来到 ETO-Chat，这是一个简洁轻小的聊天室网站。\n' +
-    '\\>\\> 第一次来？来[公共聊天室](' + channelHref('公共聊天室') +
-    ')看看吧！<<\n' +
-    '你也可以创建自己的聊天室：在地址后加上 `?频道名` 即可。\n' +
-    '-----\n' +
-    '基于十字街 [CrosSt-Chat/CSC-main](https://github.com/CrosSt-Chat/CSC-main/)' +
-    ' 与 [hack.chat](https://github.com/hack-chat/main) 修改，保留上游归属。\n' +
-    '在使用本网站时，您应当遵守中华人民共和国的有关规定。\n' +
-    '如果您不在中国大陆范围内居住，您还应当同时遵守当地的法律规定。\n' +
-    'Have a nice chat!';
-  pushMessage({ text: homeContent });
+  var ver = asString(args.ver);
+  var online = asString(args.online);
+  var statusEl = $('#home-status');
+  if (statusEl) {
+    statusEl.textContent =
+      (ver ? '版本 ' + ver + ' · ' : '') +
+      '在线人数：' + (online || '获取失败') +
+      ' —— 一个简洁轻小的聊天室网站';
+  }
+  var versionEl = document.getElementById('version-text');
+  if (versionEl && ver) {
+    versionEl.textContent = ver;
+  }
+  renderHomeNotice(args.notice);
+  renderChannelList($('#home-channels'),
+    normalizePublicChannels(args.channels),
+    '暂无公共频道（或后端未提供频道列表），在上方填个频道名即可创建。');
+}
+
+/* getchannels 的回执：只刷新公共频道/公告，不关连接。 */
+function handlePublicChannels(args) {
+  if (!homepageMode) {
+    return;
+  }
+  renderHomeNotice(args.notice);
+  renderChannelList($('#home-channels'),
+    normalizePublicChannels(args.channels),
+    '暂无公共频道（或后端未提供频道列表），在上方填个频道名即可创建。');
 }
 
 function handleHomepageWarn(args) {
@@ -1101,37 +1735,276 @@ function handleHomepageWarn(args) {
   if (!text) {
     return;
   }
+  var statusEl = $('#home-status');
+  if (statusEl) {
+    statusEl.textContent = text;
+  }
   pushMessage({ nick: '!', text: text });
 }
 
-/* ---------- 加入流程 ---------- */
+function randomChannelName() {
+  var chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  var name = '';
+  for (var i = 0; i < 8; i++) {
+    name += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return name;
+}
 
-function getNickToJoin(channel) {
-  var input = window.prompt(
-    '请设置一个昵称：\n' +
-    '可使用 nick#password 形式设置带密码的昵称（# 后为密码，可包含 #）。');
-  if (input === null) {
-    return false;
+function showJoinError(selector, message) {
+  var el = $(selector);
+  if (el) {
+    el.textContent = message;
+    el.classList.remove('hidden');
   }
-  input = input.trim();
-  if (!input) {
-    return false;
+}
+
+function hideJoinError(selector) {
+  var el = $(selector);
+  if (el) {
+    el.textContent = '';
+    el.classList.add('hidden');
   }
-  var hashIndex = input.indexOf('#');
-  var nick = hashIndex === -1 ? input : input.slice(0, hashIndex).trim();
-  var password = hashIndex === -1 ? '' : input.slice(hashIndex + 1);
-  if (!nick) {
-    return false;
+}
+
+/* 首页表单预填：保存的昵称/颜色/记住我（密码永不预填）。
+   URL 指定后端时不预填保存昵称，避免把身份信息带给第三方后端页面。 */
+function initHomePanel() {
+  var panel = $('#home-panel');
+  if (panel) {
+    panel.classList.remove('hidden');
   }
-  myNick = nick;
-  accountStr = nick;
+  var nickInput = $('#home-nick');
+  if (nickInput && wsSource !== 'url') {
+    nickInput.value = asString(localStorageGet('saved-nick'));
+  }
+  var remember = $('#home-remember');
+  if (remember) {
+    remember.checked = localStorageGet('auto-login') === 'true';
+  }
+  var colorInput = $('#home-color');
+  if (colorInput) {
+    colorInput.value = mySavedColor();
+  }
+  var wsWarning = $('#home-ws-warning');
+  if (wsWarning && wsSource === 'url') {
+    wsWarning.classList.remove('hidden');
+  }
+  renderChannelList($('#home-channels'), [],
+    '正在获取公共频道……');
+  renderChannelList($('#home-prev-channels'),
+    loadPrevChannels().map(function (name) {
+      return { name: name, count: null };
+    }),
+    '还没有最近访问的频道。');
+
+  var dice = $('#home-dice');
+  if (dice) {
+    dice.onclick = function () {
+      var channelInput = $('#home-channel');
+      if (channelInput) {
+        channelInput.value = randomChannelName();
+        hideJoinError('#home-error');
+      }
+    };
+  }
+
+  var form = $('#home-join-form');
+  if (form) {
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      var channel = ($('#home-channel') || {}).value || '';
+      var nick = (($('#home-nick') || {}).value || '').trim();
+      var password = ($('#home-password') || {}).value || '';
+      var color = validColor(($('#home-color') || {}).value) ||
+        mySavedColor();
+      var rememberMe = !!(($('#home-remember') || {}).checked);
+      var error = channelValidationError(channel) || nickValidationError(nick);
+      if (error) {
+        showJoinError('#home-error', error);
+        return;
+      }
+      hideJoinError('#home-error');
+      localStorageSet('saved-color', color);
+      localStorageSet('auto-login', rememberMe ? 'true' : 'false');
+      // 昵称/密码/颜色经 sessionStorage 带到频道页（不进 URL、关标签页即清），
+      // 频道页读一次即删。密码不写 localStorage。
+      try {
+        window.sessionStorage.setItem('eto-pending-join', JSON.stringify({
+          channel: channel, nick: nick, password: password,
+          color: color, remember: rememberMe
+        }));
+      } catch (err) { /* sessionStorage 不可用时频道页会再弹加入表单 */ }
+      window.location.href = channelHref(channel);
+    };
+  }
+}
+
+/* ---------- 加入流程（弹窗，替代原生 prompt/confirm） ---------- */
+
+function readPendingJoin(channel) {
+  var raw = null;
+  try {
+    raw = window.sessionStorage.getItem('eto-pending-join');
+    if (raw) {
+      window.sessionStorage.removeItem('eto-pending-join');
+    }
+  } catch (e) { /* 读不到就走弹窗 */ }
+  if (!raw) {
+    return null;
+  }
+  try {
+    var parsed = JSON.parse(raw);
+    if (parsed && parsed.channel === channel &&
+        !nickValidationError(asString(parsed.nick))) {
+      return {
+        nick: asString(parsed.nick),
+        password: asString(parsed.password),
+        color: validColor(parsed.color) || mySavedColor(),
+        remember: parsed.remember === true
+      };
+    }
+  } catch (e) { /* 畸形数据忽略 */ }
+  return null;
+}
+
+/* 用表单信息发起 join（连接未就绪时先存 pendingFormJoin 等重连）。 */
+function submitJoinForm(channel, form) {
+  myNick = form.nick;
+  accountStr = form.nick;
   pendingManualJoin = true;
-  joinPayload = { cmd: 'join', channel: channel, nick: nick, clientName: clientName };
-  if (password) {
-    joinPayload.password = password;
+  localStorageSet('saved-color', form.color);
+  localStorageSet('auto-login', form.remember ? 'true' : 'false');
+  var autoLoginEl = $('#auto-login');
+  if (autoLoginEl) {
+    autoLoginEl.checked = form.remember;
   }
-  send(joinPayload);
-  return true;
+  joinPayload = {
+    cmd: 'join', channel: channel, nick: form.nick,
+    clientName: clientName, color: form.color
+  };
+  if (form.password) {
+    joinPayload.password = form.password;
+  }
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    send(joinPayload);
+  } else {
+    pendingFormJoin = form;
+    connect();
+  }
+}
+
+function closeJoinModal() {
+  var modal = $('#join-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+  }
+}
+
+/* 取消加入：明确给出「重新加入」按钮，不再无入口（修 crosst 摩擦点）。 */
+function cancelJoin() {
+  closeJoinModal();
+  awaitingManualRejoin = true;
+  suppressReconnect = true;
+  showRejoinButton();
+}
+
+function openJoinModal(channel, savedAccount, savedPayload) {
+  var modal = $('#join-modal');
+  if (!modal) {
+    cancelJoin();
+    return;
+  }
+  var title = $('#join-modal-title');
+  if (title) {
+    title.textContent = '加入「' + channel + '」';
+  }
+  var savedSection = $('#join-saved');
+  var form = $('#join-form');
+  var wsWarning = $('#join-ws-warning');
+  if (wsWarning) {
+    wsWarning.classList.toggle('hidden', wsSource !== 'url');
+  }
+  hideJoinError('#join-error');
+  modal.classList.remove('hidden');
+
+  function showManualForm() {
+    if (savedSection) { savedSection.classList.add('hidden'); }
+    if (form) { form.classList.remove('hidden'); }
+    var nickInput = $('#join-nick');
+    if (nickInput && wsSource !== 'url' && !nickInput.value) {
+      nickInput.value = asString(localStorageGet('saved-nick'));
+    }
+    var remember = $('#join-remember');
+    if (remember) {
+      remember.checked = localStorageGet('auto-login') === 'true';
+    }
+    var colorInput = $('#join-color');
+    if (colorInput) {
+      colorInput.value = mySavedColor();
+    }
+    if (nickInput) {
+      nickInput.focus();
+    }
+  }
+
+  if (savedAccount && savedPayload) {
+    if (form) { form.classList.add('hidden'); }
+    if (savedSection) { savedSection.classList.remove('hidden'); }
+    var accountEl = $('#join-saved-account');
+    if (accountEl) {
+      accountEl.textContent = savedAccount;
+    }
+    var yes = $('#join-saved-yes');
+    if (yes) {
+      yes.onclick = function () {
+        closeJoinModal();
+        myNick = savedPayload.nick;
+        accountStr = savedAccount;
+        joinPayload = savedPayload;
+        if (!send(joinPayload)) {
+          pendingFormJoin = null;
+          connect();
+        }
+      };
+      yes.focus();
+    }
+    var other = $('#join-saved-other');
+    if (other) {
+      other.onclick = showManualForm;
+    }
+    var savedCancel = $('#join-saved-cancel');
+    if (savedCancel) {
+      savedCancel.onclick = cancelJoin;
+    }
+  } else {
+    showManualForm();
+  }
+
+  if (form) {
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      var nick = (($('#join-nick') || {}).value || '').trim();
+      var password = ($('#join-password') || {}).value || '';
+      var color = validColor(($('#join-color') || {}).value) ||
+        mySavedColor();
+      var rememberMe = !!(($('#join-remember') || {}).checked);
+      var error = nickValidationError(nick);
+      if (error) {
+        showJoinError('#join-error', error);
+        return;
+      }
+      hideJoinError('#join-error');
+      closeJoinModal();
+      submitJoinForm(channel, {
+        nick: nick, password: password, color: color, remember: rememberMe
+      });
+    };
+  }
+  var cancel = $('#join-cancel');
+  if (cancel) {
+    cancel.onclick = cancelJoin;
+  }
 }
 
 function startJoinFlow(channel) {
@@ -1140,11 +2013,16 @@ function startJoinFlow(channel) {
     send(joinPayload);
     return;
   }
-  if (pendingManualJoin) {
-    if (!getNickToJoin(channel)) {
-      awaitingManualRejoin = true;
-      showRejoinButton();
-    }
+  if (pendingFormJoin) {
+    var form = pendingFormJoin;
+    pendingFormJoin = null;
+    submitJoinForm(channel, form);
+    return;
+  }
+  // 首页表单带过来的加入信息（用户刚亲手填的，含 ?ws= 场景）。
+  var pending = readPendingJoin(channel);
+  if (pending) {
+    submitJoinForm(channel, pending);
     return;
   }
 
@@ -1156,7 +2034,8 @@ function startJoinFlow(channel) {
         isNonEmptyString(savedNick)) {
       var payload = {
         cmd: 'join', channel: channel,
-        nick: savedNick.trim(), clientName: clientName
+        nick: savedNick.trim(), clientName: clientName,
+        color: mySavedColor()
       };
       var savedAccount = payload.nick;
       if (stats === 'ok-with-trip') {
@@ -1172,26 +2051,23 @@ function startJoinFlow(channel) {
         }
       }
       if (payload) {
-        if (localStorageGet('auto-login') === 'true' ||
-            window.confirm('以上次的昵称登入聊天室？\n' + savedAccount)) {
+        if (localStorageGet('auto-login') === 'true') {
           myNick = payload.nick;
           accountStr = savedAccount;
           joinPayload = payload;
           send(joinPayload);
           return;
         }
-        // 用户拒绝使用保存账号，转手动填写（旧凭证在手动成功后才清）
+        // 未开自动登录：弹窗确认（按钮替代 confirm），可换昵称/取消。
+        openJoinModal(channel, savedAccount, payload);
+        return;
       }
     } else if (stats === 'ok-with-trip' || stats === 'ok-without-trip') {
       removeStoredInfo();
     }
   }
 
-  if (!getNickToJoin(channel)) {
-    awaitingManualRejoin = true;
-    suppressReconnect = true;
-    showRejoinButton();
-  }
+  openJoinModal(channel, null, null);
 }
 
 /* ---------- 连接管理：重连 + 心跳 ---------- */
@@ -1292,6 +2168,8 @@ function connect() {
     if (homepageMode) {
       if (args.cmd === 'setinfo') {
         handleHomepageInfo(args);
+      } else if (args.cmd === 'publicchannels') {
+        handlePublicChannels(args);
       } else if (args.cmd === 'warn') {
         handleHomepageWarn(args);
       }
@@ -1348,6 +2226,21 @@ function submitChat() {
   if (text.trim() === '') {
     return; // 纯空白不发
   }
+  if (/^\/help(\s|$)/i.test(text.trim())) {
+    input.value = '';
+    lastSent[0] = text;
+    lastSent.unshift('');
+    if (lastSent.length > 100) {
+      lastSent.length = 100;
+    }
+    lastSentPos = 0;
+    closeCommandPopup();
+    previewVisible = false;
+    updatePreview();
+    updateInputSize();
+    showHelpMessage();
+    return;
+  }
   if (text.length > 16000) {
     pushMessage({
       nick: '!',
@@ -1372,6 +2265,9 @@ function submitChat() {
     lastSent.length = 100; // 历史封顶 100
   }
   lastSentPos = 0;
+  closeCommandPopup();
+  previewVisible = false;
+  updatePreview();
   updateInputSize();
 }
 
@@ -1468,8 +2364,11 @@ var schemes = [
   '黑色系 - 荧黄',
   '黑色系 - 晨雾',
   '黑色系 - 新春',
+  '黑色系 - 纯黑',
+  '黑色系 - 终端',
   '青色系 - 初夏',
-  '白色系 - 入冬'
+  '白色系 - 入冬',
+  '白色系 - 晨光'
 ];
 
 var highlights = [
@@ -1490,8 +2389,11 @@ var schemeHighlights = {
   '黑色系 - 荧黄': 'zenburn',
   '黑色系 - 晨雾': 'rainbow',
   '黑色系 - 新春': 'zenburn',
+  '黑色系 - 纯黑': 'atom-one-dark',
+  '黑色系 - 终端': 'zenburn',
   '青色系 - 初夏': 'tomorrow',
-  '白色系 - 入冬': 'xcode'
+  '白色系 - 入冬': 'xcode',
+  '白色系 - 晨光': 'github'
 };
 
 var DEFAULT_SCHEME = '黑色系 - 寒夜';
@@ -1678,6 +2580,8 @@ function bindUi() {
   if (input) {
     input.oninput = function () {
       updateInputSize();
+      updateCommandPopup();
+      updatePreview();
     };
     input.onkeydown = function (e) {
       var key = e.key || '';
@@ -1689,7 +2593,21 @@ function bindUi() {
         key = keyMap[e.keyCode] || '';
       }
 
-      if (key === 'Enter' && !e.shiftKey) {
+      if (commandPopupOpen() && key === 'ArrowDown') {
+        e.preventDefault();
+        moveCommandPopup(1);
+      } else if (commandPopupOpen() && key === 'ArrowUp') {
+        e.preventDefault();
+        moveCommandPopup(-1);
+      } else if (commandPopupOpen() && (key === 'Tab' ||
+          (key === 'Enter' && !e.shiftKey &&
+           !(e.isComposing || e.keyCode === 229)))) {
+        e.preventDefault();
+        completeCommand(commandPopupItems[commandPopupIndex]);
+      } else if (commandPopupOpen() && key === 'Escape') {
+        e.preventDefault();
+        closeCommandPopup();
+      } else if (key === 'Enter' && !e.shiftKey) {
         if (e.isComposing || e.keyCode === 229) {
           return; // IME 选词回车不发送
         }
@@ -1745,6 +2663,8 @@ function bindUi() {
           insertAtCursor('\t');
         }
       }
+      updateCommandPopup();
+      updatePreview();
     };
   }
 
@@ -1844,6 +2764,75 @@ function bindUi() {
     markdownOptions.doHighlight = enabled;
   });
 
+  var previewButton = $('#preview-button');
+  if (previewButton) {
+    previewButton.onclick = function () {
+      previewVisible = !previewVisible;
+      updatePreview();
+      focusChatInput();
+    };
+  }
+
+  var showHelp = $('#show-help');
+  if (showHelp) {
+    showHelp.onclick = function () {
+      closeSidebar(true);
+      showHelpMessage();
+      window.scrollTo(0, document.body.scrollHeight);
+    };
+  }
+
+  restoreCheckbox('desktop-notify', 'desktop-notify', false);
+  bindCheckbox('desktop-notify', 'desktop-notify', function (enabled) {
+    if (!enabled) {
+      return;
+    }
+    if (typeof Notification === 'undefined') {
+      pushMessage({ nick: '!', text: '当前浏览器不支持桌面通知。' });
+      var el = $('#desktop-notify');
+      if (el) { el.checked = false; }
+      localStorageSet('desktop-notify', 'false');
+      return;
+    }
+    if (Notification.permission === 'default') {
+      Notification.requestPermission().then(function (permission) {
+        if (permission !== 'granted') {
+          var el2 = $('#desktop-notify');
+          if (el2) { el2.checked = false; }
+          localStorageSet('desktop-notify', 'false');
+          pushMessage({
+            nick: '!',
+            text: '桌面通知权限未授予，已关闭该开关。'
+          });
+        }
+      });
+    } else if (Notification.permission === 'denied') {
+      var el3 = $('#desktop-notify');
+      if (el3) { el3.checked = false; }
+      localStorageSet('desktop-notify', 'false');
+      pushMessage({
+        nick: '!',
+        text: '桌面通知已被浏览器拒绝，请在浏览器站点设置中允许后再开启。'
+      });
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    var menu = $('#user-menu');
+    if (menu && !menu.classList.contains('hidden') &&
+        !menu.contains(e.target)) {
+      closeUserMenu();
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      closeUserMenu();
+    }
+  });
+  window.addEventListener('scroll', closeUserMenu, { passive: true });
+
+  showUsersEmptyPlaceholder();
+
   var imagesEl = restoreCheckbox('allow-imgur', 'allow-imgur', true);
   allowImages = !imagesEl || !!imagesEl.checked;
   bindCheckbox('allow-imgur', 'allow-imgur', function (enabled) {
@@ -1886,14 +2875,8 @@ if (myChannel === '') {
   if (footerEl) {
     footerEl.classList.add('hidden');
   }
-  var sidebarEl = $('#sidebar');
-  if (sidebarEl) {
-    sidebarEl.classList.add('hidden');
-  }
-  var toggleEl = $('#sidebar-toggle');
-  if (toggleEl) {
-    toggleEl.classList.add('hidden');
-  }
+  // 首页也要能打开侧栏改设置/后端地址：侧栏与 ☰ 开关保持可见。
+  initHomePanel();
   connect();
 } else {
   connect();

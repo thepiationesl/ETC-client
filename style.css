@@ -374,3 +374,298 @@ input{
 #users li.admin a {
   font-weight: bold;
 }
+
+/* --- UX 借鉴批次：首页表单/弹窗/补全/预览/菜单/提及高亮。
+   浮层配色走主题变量 --eto-surface/--eto-text（各 schemes/*.css 定义），
+   浅色主题下侧栏与浮层随之变浅，不再写死深色。 --- */
+#home-panel {
+  padding: 3.5em 1em 1em;
+  box-sizing: border-box;
+}
+#home-panel h1 {
+  font-size: 28px;
+  margin-bottom: 0.2em;
+}
+.home-status {
+  opacity: 0.85;
+  font-size: 14px;
+}
+.home-notice {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 1em 0;
+}
+.join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+}
+.join-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.join-field input[type="text"],
+.join-field input[type="password"] {
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  padding: 10px;
+  font-size: 16px; /* 防 iOS 聚焦缩放 */
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+.join-channel-row {
+  display: flex;
+  gap: 6px;
+}
+.join-channel-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#home-dice {
+  flex: 0 0 auto;
+  min-width: 48px;
+  min-height: 44px;
+  font-size: 20px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.join-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+.join-check,
+.join-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.join-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.join-color input[type="color"] {
+  width: 44px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.join-submit {
+  min-height: 44px;
+  padding: 10px 20px;
+  font-size: 15px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.join-error {
+  color: #d64545;
+  font-size: 13px;
+  margin: 0;
+}
+.join-hint {
+  font-size: 12px;
+  opacity: 0.8;
+  margin: 0;
+}
+.channel-list {
+  list-style: none;
+  padding-inline-start: 0;
+}
+.channel-list li {
+  padding: 4px 0;
+}
+.channel-list .channel-count {
+  opacity: 0.75;
+  font-size: 12px;
+}
+.channel-list .channel-enter {
+  margin-left: 10px;
+  text-decoration: underline;
+}
+.channel-empty,
+.users-empty {
+  opacity: 0.7;
+  font-size: 12px;
+  list-style: none;
+}
+.home-info {
+  font-size: 13px;
+  line-height: 1.7;
+}
+#join-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 1em;
+  box-sizing: border-box;
+}
+#join-modal.hidden {
+  display: none;
+}
+#join-modal-card {
+  background: var(--eto-surface, #343d46);
+  color: var(--eto-text, inherit);
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  padding: 20px;
+  width: 100%;
+  max-width: 400px;
+  max-height: 90dvh;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.join-saved-account {
+  font-size: 16px;
+  font-weight: bold;
+  word-break: break-all;
+}
+.join-modal-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.join-modal-buttons button {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.footer-inner {
+  position: relative;
+}
+#command-popup {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  max-height: 40dvh;
+  overflow: auto;
+  background: var(--eto-surface, #343d46);
+  color: var(--eto-text, inherit);
+  border: 1px solid currentColor;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  z-index: 6;
+}
+.command-item {
+  display: flex;
+  gap: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.command-item.selected {
+  background: rgba(128, 128, 128, 0.35);
+}
+.command-item .command-name {
+  font-weight: bold;
+  white-space: nowrap;
+}
+.command-item .command-args {
+  opacity: 0.75;
+  white-space: nowrap;
+}
+.command-item .command-desc {
+  opacity: 0.9;
+}
+#preview {
+  border-top: 1px dashed currentColor;
+  padding: 8px 12px;
+  max-height: 40dvh;
+  overflow: auto;
+  background: var(--eto-surface, transparent);
+  color: var(--eto-text, inherit);
+}
+#preview-button {
+  flex: 0 0 auto;
+  min-width: 56px;
+  min-height: 44px;
+  padding: 8px 10px;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-left: 1px solid currentColor;
+  cursor: pointer;
+}
+#preview-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#user-menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 160px;
+  background: var(--eto-surface, #343d46);
+  color: var(--eto-text, inherit);
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+#user-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  min-height: 40px;
+  padding: 8px 12px;
+  background: transparent;
+  color: inherit;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+#user-menu button:hover {
+  background: rgba(128, 128, 128, 0.3);
+}
+.message.mention {
+  background: rgba(255, 193, 7, 0.18);
+  border-left: 3px solid rgba(255, 193, 7, 0.8);
+  padding-left: 6px;
+}
+.message.ignored .text {
+  opacity: 0.65;
+  font-style: italic;
+  cursor: pointer;
+}
+.help-list {
+  padding-inline-start: 18px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+#show-help {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  cursor: pointer;
+}
+@media only screen and (max-width: 800px) {
+  #home-panel {
+    padding-top: 4em;
+  }
+  .command-item .command-desc {
+    display: none;
+  }
+}

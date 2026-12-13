@@ -31,16 +31,109 @@
     <source src="audio/notify.mp3" type="audio/mpeg">
   </audio>
   <article class="container">
+    <!-- 首页一屏加入（借 hack.chat JoinMenu 的形制，自行实现） -->
+    <section id="home-panel" class="hidden">
+      <h1>ETO-Chat</h1>
+      <p id="home-status" class="home-status">正在连接服务器……</p>
+      <div id="home-notice" class="home-notice hidden"></div>
+      <form id="home-join-form" class="join-form" autocomplete="off">
+        <label class="join-field">
+          <span>频道名</span>
+          <span class="join-channel-row">
+            <input id="home-channel" type="text" maxlength="20" placeholder="例如：公共聊天室" autocapitalize="off" spellcheck="false">
+            <button id="home-dice" type="button" title="随机生成一个频道名" aria-label="随机频道">⚄</button>
+          </span>
+        </label>
+        <label class="join-field">
+          <span>昵称</span>
+          <input id="home-nick" type="text" maxlength="16" placeholder="汉字/字母/数字，≤16 字" autocapitalize="off" spellcheck="false">
+        </label>
+        <label class="join-field">
+          <span>密码（可选）</span>
+          <input id="home-password" type="password" placeholder="填写后生成 trip 标识，用于认人" autocomplete="current-password">
+        </label>
+        <div class="join-row">
+          <label class="join-check">
+            <input id="home-remember" type="checkbox">
+            <span>记住我（下次自动登录）</span>
+          </label>
+          <label class="join-color">
+            <span>昵称颜色</span>
+            <input id="home-color" type="color" value="#8fa1b3">
+          </label>
+        </div>
+        <p id="home-error" class="join-error hidden" role="alert"></p>
+        <button id="home-join-button" type="submit" class="join-submit">加入聊天室</button>
+        <p class="join-hint">频道不存在会自动创建；把 <code>?频道名</code> 链接发给别人即可邀请。第一次来可以先去「公共聊天室」。</p>
+        <p id="home-ws-warning" class="join-hint hidden">注意：当前后端地址来自 URL 参数，保存的账号凭证不会自动发送；手动填写的昵称与密码会发往该后端，请确认其可信。</p>
+      </form>
+      <h3>公共频道</h3>
+      <ul id="home-channels" class="channel-list"></ul>
+      <h3>最近访问</h3>
+      <ul id="home-prev-channels" class="channel-list"></ul>
+      <hr>
+      <div class="home-info">
+        <p>ETO-Chat 是一个简洁轻小的聊天室网站，支持 Markdown 与 LaTeX 格式化。设置（主题、后端地址等）点右上角 ☰ 打开侧栏；命令与手势说明见侧栏「使用帮助」，或在聊天框输入 <code>/help</code>。</p>
+        <p>基于十字街 <a href="https://github.com/CrosSt-Chat/CSC-main" target="_blank" rel="noopener noreferrer">CrosSt-Chat</a> 与 <a href="https://github.com/hack-chat/main" target="_blank" rel="noopener noreferrer">hack.chat</a> 修改，保留上游归属；本项目以 GPL-3.0 发布（见仓库 LICENSE）。</p>
+        <p>在使用本网站时，您应当遵守中华人民共和国的有关规定。如果您不在中国大陆范围内居住，您还应当同时遵守当地的法律规定。</p>
+        <p>Have a nice chat!</p>
+      </div>
+    </section>
     <div id="messages" class="messages"></div>
   </article>
   <footer id="footer">
-    <div class="container">
+    <div class="container footer-inner">
+      <div id="command-popup" class="hidden" role="listbox" aria-label="命令补全"></div>
+      <div id="preview" class="hidden" aria-label="发送前预览"></div>
       <form id="chatform" class="message">
-        <textarea id="chatinput" autocomplete="off" enterkeyhint="send" placeholder="Enter 发送，Shift+Enter 换行；/w 昵称 内容 私聊，/me 动作"></textarea>
+        <textarea id="chatinput" autocomplete="off" enterkeyhint="send" placeholder="Enter 发送，Shift+Enter 换行；/w 昵称 内容 私聊，/me 动作，/help 帮助"></textarea>
+        <button id="preview-button" type="button" disabled title="预览渲染效果">预览</button>
         <button id="send-button" type="button">发送</button>
       </form>
     </div>
   </footer>
+  <!-- 加入弹窗（替代原生 prompt/confirm） -->
+  <div id="join-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="join-modal-title">
+    <div id="join-modal-card">
+      <h3 id="join-modal-title">加入聊天室</h3>
+      <div id="join-saved" class="hidden">
+        <p>以上次的昵称登入？</p>
+        <p id="join-saved-account" class="join-saved-account"></p>
+        <div class="join-modal-buttons">
+          <button id="join-saved-yes" type="button" class="join-submit">以此加入</button>
+          <button id="join-saved-other" type="button">换个昵称</button>
+          <button id="join-saved-cancel" type="button">取消</button>
+        </div>
+      </div>
+      <form id="join-form" class="join-form hidden" autocomplete="off">
+        <label class="join-field">
+          <span>昵称</span>
+          <input id="join-nick" type="text" maxlength="16" placeholder="汉字/字母/数字，≤16 字" autocapitalize="off" spellcheck="false">
+        </label>
+        <label class="join-field">
+          <span>密码（可选）</span>
+          <input id="join-password" type="password" placeholder="填写后生成 trip 标识，用于认人" autocomplete="current-password">
+        </label>
+        <div class="join-row">
+          <label class="join-check">
+            <input id="join-remember" type="checkbox">
+            <span>记住我（下次自动登录）</span>
+          </label>
+          <label class="join-color">
+            <span>昵称颜色</span>
+            <input id="join-color" type="color" value="#8fa1b3">
+          </label>
+        </div>
+        <p id="join-error" class="join-error hidden" role="alert"></p>
+        <p id="join-ws-warning" class="join-hint hidden">注意：当前后端地址来自 URL 参数，保存的账号凭证不会自动发送；手动填写的昵称与密码会发往该后端，请确认其可信。</p>
+        <div class="join-modal-buttons">
+          <button id="join-submit" type="submit" class="join-submit">加入</button>
+          <button id="join-cancel" type="button">取消</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div id="user-menu" class="hidden" role="menu"></div>
   <button id="sidebar-toggle" type="button" aria-label="设置" aria-controls="sidebar-content" aria-expanded="false">☰</button>
   <nav id="sidebar">
     <div id="sidebar-content" class="hidden">
@@ -60,7 +153,7 @@
       </p>
       <hr>
       <h4>在线的用户</h4>
-      <p>（你可以点击下面的用户名邀请该用户到一个随机生成聊天室）</p>
+      <p>（点击用户名弹出菜单：@他 / 私聊 / 邀请 / 忽略）</p>
       <ul id="users"></ul>
       <hr>
       <h3>设置</h3>
@@ -71,6 +164,10 @@
       <p>
         <input id="sound-switch" type="checkbox">
         <label for="sound-switch">有人@我时播放提示音</label>
+      </p>
+      <p>
+        <input id="desktop-notify" type="checkbox">
+        <label for="desktop-notify">桌面通知（@我/私聊/邀请且页面不可见时）</label>
       </p>
       <p>
         <input id="joined-left" type="checkbox" checked>
@@ -107,6 +204,18 @@
       </p>
       <p>
         <button id="clear-messages">清空本页聊天记录</button>
+      </p>
+      <hr>
+      <h3>使用帮助</h3>
+      <ul class="help-list">
+        <li>输入 <code>/</code> 弹出命令补全，↑↓ 选择、Tab/Enter 补全、Esc 关闭。</li>
+        <li>点消息昵称：引用回复；右键/长按昵称：用户菜单（@他/私聊/邀请/忽略）。</li>
+        <li>输入 <code>#ban</code> 后点昵称：封禁（需管理员权限）。</li>
+        <li>Tab 补全 @昵称；↑↓ 翻发送历史；Esc 清空输入。</li>
+        <li>「预览」按钮查看 Markdown 渲染效果；支持 <code>:smile:</code> 等 emoji 短代码。</li>
+      </ul>
+      <p>
+        <button id="show-help" type="button">查看命令帮助（/help）</button>
       </p>
       <hr>
       <p class="upstream-note">基于十字街 <a href="https://github.com/CrosSt-Chat/CSC-main" target="_blank" rel="noopener noreferrer">CrosSt-Chat</a> / hack.chat 修改，保留上游归属。</p>

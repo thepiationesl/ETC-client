@@ -97,3 +97,8 @@ table > thead > tr > th, table > tbody > tr > th, table > tfoot > tr > th, table
 #chatform {
   border-color: #ffffff;
 }
+/* 弹窗/菜单/补全等浮层配色，跟随本主题 */
+:root {
+  --eto-surface: #12242f;
+  --eto-text: #dfe4e6;
+}

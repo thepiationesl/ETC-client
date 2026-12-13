@@ -1,12 +1,12 @@
 body {
   background: #2b303b;
   color: #c0c5ce;
-  font-family: 'Alibaba PuHuiTi 3.0';
+  font-family: Default_sans;
   font-weight: bold;
 }
 textarea {
   color: #c0c5ce;
-  font-family: 'Alibaba PuHuiTi 3.0';
+  font-family: Default_sans;
   font-weight: bold;
 }
 blockquote {
@@ -94,4 +94,9 @@ table > thead > tr > th, table > tbody > tr > th, table > tfoot > tr > th, table
 }
 #chatform {
   border-color: #65737e;
+}
+/* 弹窗/菜单/补全等浮层配色，跟随本主题 */
+:root {
+  --eto-surface: #343d46;
+  --eto-text: #c0c5ce;
 }

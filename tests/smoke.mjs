@@ -524,6 +524,55 @@ function checkDeadCode() {
   check('dead-code: no *.orig files', orig.length === 0, orig.length ? orig.join(', ') : '');
 }
 
+
+// ---------- 8. UX 借鉴批次（首页表单/弹窗/补全/预览/菜单/主题/LICENSE） ----------
+function checkUxBatch(clientJs, indexHtml) {
+  const html = indexHtml ?? '';
+  const js = clientJs ?? '';
+  for (const id of [
+    'home-panel', 'home-channel', 'home-dice', 'home-nick', 'home-password',
+    'home-remember', 'home-color', 'home-notice', 'home-channels',
+    'home-prev-channels', 'join-modal', 'join-nick', 'join-password',
+    'join-remember', 'join-color', 'join-saved-yes', 'command-popup',
+    'preview', 'preview-button', 'user-menu', 'desktop-notify', 'show-help',
+  ]) {
+    check(`ux: index.html has #${id}`, html.includes(`id="${id}"`));
+  }
+  check('ux: password fields use type=password',
+    (html.match(/type="password"/g) ?? []).length >= 2);
+  check('ux: color pickers present',
+    (html.match(/type="color"/g) ?? []).length >= 2);
+  check('ux: no window.prompt/confirm in client.js',
+    !/window\.(prompt|confirm)\s*\(/.test(js));
+  check('ux: SLASH_COMMANDS includes /help',
+    /SLASH_COMMANDS\s*=\s*\[/.test(js) && js.includes("name: 'help'"));
+  check('ux: /help intercepted locally',
+    js.includes('showHelpMessage') && js.includes('^\\/help'));
+  const emojiBlock = js.match(/EMOJI_SHORTCODES\s*=\s*\{([\s\S]*?)\n\};/);
+  const emojiCount = emojiBlock
+    ? (emojiBlock[1].match(/':[a-z0-9_+-]+:':/g) ?? []).length : 0;
+  check('ux: emoji shortcode map >= 40 entries', emojiCount >= 40,
+    `${emojiCount} entries`);
+  for (const needle of [
+    'prevChannels', 'ignored-users', 'desktop-notify', 'saved-color',
+    'eto-pending-join', 'publicchannels', 'MAX_MESSAGES = 3000',
+  ]) {
+    check(`ux: client.js mentions ${needle}`, js.includes(needle));
+  }
+  const schemes = extractStringArray(clientJs, 'schemes') ?? [];
+  for (const name of ['黑色系 - 纯黑', '黑色系 - 终端', '白色系 - 晨光']) {
+    check(`ux: scheme ${name} whitelisted + file exists`,
+      schemes.includes(name) && isFile(path.join(root, 'schemes', `${name}.css`)));
+  }
+  const hanyue = readText(path.join('schemes', '黑色系 - 寒夜.css')) ?? '';
+  check('ux: 寒夜 font is Default_sans (no Alibaba PuHuiTi)',
+    hanyue.includes('Default_sans') && !hanyue.includes('Alibaba'));
+  const license = readText('LICENSE');
+  check('ux: LICENSE exists and is GPL-3.0',
+    !!license && license.includes('GNU GENERAL PUBLIC LICENSE')
+      && license.includes('Version 3'));
+}
+
 // ---------- main ----------
 const indexHtml = readText('index.html');
 const clientJs = readText('client.js');
@@ -534,6 +583,7 @@ checkWsConfig();
 checkThemes(clientJs);
 await checkMockWs();
 checkDeadCode();
+checkUxBatch(clientJs, indexHtml);
 
 console.log(`\n${passCount} passed, ${failCount} failed`);
 process.exitCode = failCount === 0 ? 0 : 1;

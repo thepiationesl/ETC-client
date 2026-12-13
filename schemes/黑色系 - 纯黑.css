@@ -1,0 +1,99 @@
+body {
+  background: #000000;
+  color: #d6d6d6;
+  font-family: Default_sans;
+}
+textarea {
+  color: #d6d6d6;
+  font-family: Default_sans;
+}
+blockquote {
+  border-left: 3px solid #333333;
+}
+hr {
+  border-top: 1px solid #222222;
+}
+mark {
+  background-color: #d6d6d6;
+  color: #000000;
+}
+/* code color scheme: atom-one-dark */
+code {
+  color: #e8e8e8;
+  background-color: #1a1a1a;
+  border: none;
+  font-family: Droid_sans_mono;
+}
+pre {
+  color: #d6d6d6;
+  background-color: #0d0d0d;
+  border: 1px solid #2a2a2a;
+}
+button {
+  background-color: #1f1f1f;
+  border: none;
+  color: #f0f0f0;
+  font-family: Default_sans;
+}
+select {
+  color: #f0f0f0;
+  background-color: #141414;
+  border-color: #333333;
+  font-family: Default_sans;
+}
+table > thead > tr > th {
+  border-bottom: 2px solid #555555;
+}
+table > tbody > tr:nth-child(odd) > td, table > tbody > tr:nth-child(odd) > th {
+  background-color: #101010;
+}
+table > thead > tr > th, table > tbody > tr > th, table > tfoot > tr > th, table > thead > tr > td, table > tbody > tr > td, table > tfoot > tr > td {
+  border-top: 1px solid #262626;
+}
+.message {
+  border-left: 1px solid #3a3a3a;
+}
+.refmessage {
+  border-left: 1px solid #3a3a3a;
+}
+.nick {
+  color: #9a9a9a;
+}
+.trip {
+  color: #5c5c5c;
+}
+.text a {
+  color: #ffffff;
+}
+.admin .nick {
+  color: #8fd18f;
+}
+.member .nick {
+  color: #8fb8c9;
+}
+.me .nick {
+  color: #c99ac9;
+}
+.info .nick,
+.info .text {
+  color: #9fc98f;
+}
+.warn .nick,
+.warn .text {
+  color: #e0c07a;
+}
+#footer {
+  background: #000000;
+}
+#sidebar {
+  background: #0a0a0a;
+  border-color: #2a2a2a;
+}
+#chatform {
+  border-color: #2a2a2a;
+}
+/* 弹窗/菜单/补全等浮层配色，跟随本主题 */
+:root {
+  --eto-surface: #111111;
+  --eto-text: #e6e6e6;
+}
