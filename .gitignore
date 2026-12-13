@@ -1,0 +1,24 @@
+# 编辑器 / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 临时与备份文件
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+
+# 本地调试产物（截图、覆盖率、依赖目录——本仓无构建步骤，均不应入库）
+node_modules/
+coverage/
+.nyc_output/
+*.log
